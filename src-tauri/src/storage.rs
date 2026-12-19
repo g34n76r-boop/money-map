@@ -136,7 +136,8 @@ pub fn copy_vault(src: &Path, dest: &Path) -> Result<(), StorageError> {
     }
     let tmp = temp_path(dest);
     fs::copy(src, &tmp)?;
-    File::open(&tmp)?.sync_all()?;
+    // Windows needs write access to flush a file to disk.
+    OpenOptions::new().write(true).open(&tmp)?.sync_all()?;
     fs::rename(&tmp, dest)?;
     sync_dir(dest);
     Ok(())
