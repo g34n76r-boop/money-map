@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-backup-vault"
+description = "Enables the backup_vault command without any pre-configured scope."
+commands.allow = ["backup_vault"]
+
+[[permission]]
+identifier = "deny-backup-vault"
+description = "Denies the backup_vault command without any pre-configured scope."
+commands.deny = ["backup_vault"]

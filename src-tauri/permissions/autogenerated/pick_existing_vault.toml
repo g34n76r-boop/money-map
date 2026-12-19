@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-pick-existing-vault"
+description = "Enables the pick_existing_vault command without any pre-configured scope."
+commands.allow = ["pick_existing_vault"]
+
+[[permission]]
+identifier = "deny-pick-existing-vault"
+description = "Denies the pick_existing_vault command without any pre-configured scope."
+commands.deny = ["pick_existing_vault"]
