@@ -1,0 +1,502 @@
+//! The only functions the web UI can call. Each is listed in build.rs and
+//! granted in capabilities/default.json. They all run off the main thread.
+
+use std::path::{Path, PathBuf};
+
+use age::secrecy::{ExposeSecret, SecretString};
+use serde::{Deserialize, Serialize};
+use tauri::State;
+use tauri_plugin_dialog::DialogExt;
+use zeroize::Zeroizing;
+
+use crate::model::{self, Account, Category, Settings, Transaction, Vault};
+use crate::{now_secs, save_session, storage, AppState, Session};
+
+type Res<T> = Result<T, String>;
+
+const MIN_PASSPHRASE_CHARS: usize = 12;
+
+#[derive(Serialize)]
+pub struct Status {
+    unlocked: bool,
+    /// The vault file that Unlock will open, if one is chosen.
+    selected_path: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct VaultView<'a> {
+    path: String,
+    file_name: String,
+    data: &'a Vault,
+    dirty: bool,
+    /// When the file was last saved before this unlock (unix seconds).
+    saved_at_on_unlock: u64,
+}
+
+fn view(s: &Session) -> VaultView<'_> {
+    VaultView {
+        path: s.path.display().to_string(),
+        file_name: file_name(&s.path),
+        data: &s.vault,
+        dirty: s.dirty,
+        saved_at_on_unlock: s.saved_at_on_unlock,
+    }
+}
+
+fn file_name(p: &Path) -> String {
+    p.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+/// Run `f` on the unlocked session, or fail if the vault is locked.
+fn with_session<T>(state: &AppState, f: impl FnOnce(&mut Session) -> Res<T>) -> Res<T> {
+    state.touch();
+    let mut guard = state.session.lock().unwrap();
+    let s = guard.as_mut().ok_or("The vault is locked")?;
+    f(s)
+}
+
+/// Apply a change to the vault and return the new view as JSON.
+fn mutate(state: &AppState, f: impl FnOnce(&mut Vault) -> Res<()>) -> Res<serde_json::Value> {
+    with_session(state, |s| {
+        f(&mut s.vault)?;
+        s.dirty = true;
+        serde_json::to_value(view(s)).map_err(|e| e.to_string())
+    })
+}
+
+fn secret(p: String) -> SecretString {
+    // SecretString wipes its copy on drop; the incoming String is moved in.
+    SecretString::from(p)
+}
+
+// ---- recent file -------------------------------------------------------
+
+#[derive(Serialize, Deserialize)]
+struct Recent {
+    last_vault: PathBuf,
+}
+
+/// Only the location of the last vault is remembered, never its contents.
+pub fn read_recent(config: &Path) -> Option<PathBuf> {
+    let text = std::fs::read_to_string(config).ok()?;
+    let r: Recent = serde_json::from_str(&text).ok()?;
+    r.last_vault.exists().then_some(r.last_vault)
+}
+
+fn write_recent(state: &AppState, path: &Path) {
+    if let Some(cfg) = &state.config_file {
+        if let Some(dir) = cfg.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        if let Ok(text) = serde_json::to_string(&Recent {
+            last_vault: path.to_path_buf(),
+        }) {
+            let _ = std::fs::write(cfg, text);
+        }
+    }
+}
+
+// ---- commands ------------------------------------------------------------
+
+#[tauri::command(async)]
+pub fn app_status(state: State<'_, AppState>) -> Status {
+    Status {
+        unlocked: state.session.lock().unwrap().is_some(),
+        selected_path: state
+            .selected
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map(|p| p.display().to_string()),
+    }
+}
+
+#[derive(Serialize)]
+pub struct Strength {
+    /// 0 (very weak) to 4 (very strong).
+    score: u8,
+    acceptable: bool,
+    warning: Option<String>,
+    suggestions: Vec<String>,
+}
+
+fn strength(p: &str) -> Strength {
+    let e = zxcvbn::zxcvbn(p, &[]);
+    let score = u8::from(e.score());
+    let long_enough = p.chars().count() >= MIN_PASSPHRASE_CHARS;
+    let mut suggestions: Vec<String> = e
+        .feedback()
+        .map(|f| f.suggestions().iter().map(|s| s.to_string()).collect())
+        .unwrap_or_default();
+    if !long_enough {
+        suggestions.insert(
+            0,
+            format!("Use at least {MIN_PASSPHRASE_CHARS} characters."),
+        );
+    }
+    Strength {
+        score,
+        acceptable: score >= 3 && long_enough,
+        warning: e
+            .feedback()
+            .and_then(|f| f.warning())
+            .map(|w| w.to_string()),
+        suggestions,
+    }
+}
+
+#[tauri::command(async)]
+pub fn check_passphrase(passphrase: String) -> Strength {
+    let p = Zeroizing::new(passphrase);
+    strength(&p)
+}
+
+#[tauri::command(async)]
+pub fn pick_existing_vault(app: tauri::AppHandle, state: State<'_, AppState>) -> Option<String> {
+    let picked = app
+        .dialog()
+        .file()
+        .set_title("Open a money-map vault")
+        .add_filter("money-map vault", &["age"])
+        .blocking_pick_file()?
+        .into_path()
+        .ok()?;
+    let shown = picked.display().to_string();
+    *state.selected.lock().unwrap() = Some(picked);
+    Some(shown)
+}
+
+#[tauri::command(async)]
+pub fn pick_new_vault(app: tauri::AppHandle, state: State<'_, AppState>) -> Res<Option<String>> {
+    let Some(fp) = app
+        .dialog()
+        .file()
+        .set_title("Create a new vault")
+        .set_file_name("money-map.age")
+        .add_filter("money-map vault", &["age"])
+        .blocking_save_file()
+    else {
+        return Ok(None);
+    };
+    let mut path = fp.into_path().map_err(|e| e.to_string())?;
+    if path.extension().is_none() {
+        path.set_extension("age");
+    }
+    if path.exists() {
+        return Err(
+            "A file with that name already exists. Open it instead, or pick a new name.".into(),
+        );
+    }
+    let shown = path.display().to_string();
+    *state.selected.lock().unwrap() = Some(path);
+    Ok(Some(shown))
+}
+
+#[tauri::command(async)]
+pub fn create_vault(
+    state: State<'_, AppState>,
+    passphrase: String,
+    confirm: String,
+) -> Res<serde_json::Value> {
+    let confirm = Zeroizing::new(confirm);
+    let pass = secret(passphrase);
+    if pass.expose_secret() != confirm.as_str() {
+        return Err("The two passphrases don't match".into());
+    }
+    if !strength(pass.expose_secret()).acceptable {
+        return Err("Choose a stronger passphrase".into());
+    }
+    if state.session.lock().unwrap().is_some() {
+        return Err("A vault is already unlocked. Lock it first.".into());
+    }
+    let path = state
+        .selected
+        .lock()
+        .unwrap()
+        .clone()
+        .ok_or("Choose where to save the vault")?;
+    if path.exists() {
+        return Err("That file already exists".into());
+    }
+    let mut s = Session {
+        path: path.clone(),
+        passphrase: pass,
+        vault: Vault::new(now_secs()),
+        dirty: true,
+        rotated: true,
+        saved_at_on_unlock: 0,
+    };
+    save_session(&mut s)?;
+    write_recent(&state, &path);
+    state.touch();
+    let mut guard = state.session.lock().unwrap();
+    let out = serde_json::to_value(view(&s)).map_err(|e| e.to_string());
+    *guard = Some(s);
+    out
+}
+
+#[tauri::command(async)]
+pub fn unlock_vault(state: State<'_, AppState>, passphrase: String) -> Res<serde_json::Value> {
+    let pass = secret(passphrase);
+    if state.session.lock().unwrap().is_some() {
+        return Err("A vault is already unlocked. Lock it first.".into());
+    }
+    let path = state
+        .selected
+        .lock()
+        .unwrap()
+        .clone()
+        .ok_or("Choose a vault file first")?;
+    let vault = storage::read_vault(&path, &pass).map_err(|e| e.to_string())?;
+    let s = Session {
+        path: path.clone(),
+        passphrase: pass,
+        saved_at_on_unlock: vault.saved_at,
+        vault,
+        dirty: false,
+        rotated: false,
+    };
+    write_recent(&state, &path);
+    state.touch();
+    let out = serde_json::to_value(view(&s)).map_err(|e| e.to_string());
+    *state.session.lock().unwrap() = Some(s);
+    out
+}
+
+#[tauri::command(async)]
+pub fn lock_vault(state: State<'_, AppState>) -> Res<()> {
+    let mut guard = state.session.lock().unwrap();
+    if let Some(s) = guard.as_mut() {
+        if s.dirty {
+            save_session(s)?;
+        }
+    }
+    *guard = None; // wipes passphrase and data
+    Ok(())
+}
+
+#[tauri::command(async)]
+pub fn save_vault(state: State<'_, AppState>) -> Res<u64> {
+    with_session(&state, |s| {
+        if s.dirty {
+            save_session(s)
+        } else {
+            Ok(s.vault.saved_at)
+        }
+    })
+}
+
+#[tauri::command(async)]
+pub fn get_vault(state: State<'_, AppState>) -> Res<serde_json::Value> {
+    with_session(&state, |s| {
+        serde_json::to_value(view(s)).map_err(|e| e.to_string())
+    })
+}
+
+#[derive(Deserialize)]
+pub struct AccountInput {
+    #[serde(default)]
+    id: String,
+    name: String,
+    kind: String,
+    currency: String,
+    opening_balance: String,
+    #[serde(default)]
+    archived: bool,
+}
+
+#[tauri::command(async)]
+pub fn upsert_account(state: State<'_, AppState>, account: AccountInput) -> Res<serde_json::Value> {
+    let opening = if account.opening_balance.trim().is_empty() {
+        0
+    } else {
+        model::parse_amount(&account.opening_balance)?
+    };
+    mutate(&state, |v| {
+        v.upsert_account(Account {
+            id: account.id,
+            name: account.name,
+            kind: account.kind,
+            currency: account.currency,
+            opening_balance: opening,
+            archived: account.archived,
+        })
+    })
+}
+
+#[tauri::command(async)]
+pub fn delete_account(state: State<'_, AppState>, id: String) -> Res<serde_json::Value> {
+    mutate(&state, |v| v.delete_account(&id))
+}
+
+#[derive(Deserialize)]
+pub struct CategoryInput {
+    #[serde(default)]
+    id: String,
+    name: String,
+    kind: String,
+}
+
+#[tauri::command(async)]
+pub fn upsert_category(
+    state: State<'_, AppState>,
+    category: CategoryInput,
+) -> Res<serde_json::Value> {
+    mutate(&state, |v| {
+        v.upsert_category(Category {
+            id: category.id,
+            name: category.name,
+            kind: category.kind,
+        })
+    })
+}
+
+#[tauri::command(async)]
+pub fn delete_category(state: State<'_, AppState>, id: String) -> Res<serde_json::Value> {
+    mutate(&state, |v| {
+        v.delete_category(&id);
+        Ok(())
+    })
+}
+
+#[derive(Deserialize)]
+pub struct TransactionInput {
+    #[serde(default)]
+    id: String,
+    account_id: String,
+    date: String,
+    #[serde(default)]
+    payee: String,
+    #[serde(default)]
+    memo: String,
+    amount: String,
+    category_id: Option<String>,
+}
+
+#[tauri::command(async)]
+pub fn upsert_transaction(
+    state: State<'_, AppState>,
+    transaction: TransactionInput,
+) -> Res<serde_json::Value> {
+    let amount = model::parse_amount(&transaction.amount)?;
+    mutate(&state, |v| {
+        v.upsert_transaction(Transaction {
+            id: transaction.id,
+            account_id: transaction.account_id,
+            date: transaction.date,
+            payee: transaction.payee,
+            memo: transaction.memo,
+            amount,
+            category_id: transaction.category_id,
+        })
+    })
+}
+
+#[tauri::command(async)]
+pub fn delete_transaction(state: State<'_, AppState>, id: String) -> Res<serde_json::Value> {
+    mutate(&state, |v| {
+        v.delete_transaction(&id);
+        Ok(())
+    })
+}
+
+#[tauri::command(async)]
+pub fn update_settings(state: State<'_, AppState>, settings: Settings) -> Res<serde_json::Value> {
+    mutate(&state, |v| v.update_settings(settings))
+}
+
+#[tauri::command(async)]
+pub fn change_passphrase(
+    state: State<'_, AppState>,
+    current: String,
+    new: String,
+    confirm: String,
+) -> Res<()> {
+    let current = Zeroizing::new(current);
+    let confirm = Zeroizing::new(confirm);
+    let new = secret(new);
+    with_session(&state, |s| {
+        if s.passphrase.expose_secret() != current.as_str() {
+            return Err("The current passphrase is wrong".into());
+        }
+        if new.expose_secret() != confirm.as_str() {
+            return Err("The two new passphrases don't match".into());
+        }
+        if !strength(new.expose_secret()).acceptable {
+            return Err("Choose a stronger passphrase".into());
+        }
+        let old = std::mem::replace(&mut s.passphrase, new);
+        if let Err(e) = save_session(s) {
+            s.passphrase = old;
+            return Err(e);
+        }
+        Ok(())
+    })
+}
+
+/// Save any pending changes, then copy the encrypted file to a place the
+/// user picks. Restoring is just opening that copy.
+#[tauri::command(async)]
+pub fn backup_vault(app: tauri::AppHandle, state: State<'_, AppState>) -> Res<Option<String>> {
+    let src = with_session(&state, |s| {
+        if s.dirty {
+            save_session(s)?;
+        }
+        Ok(s.path.clone())
+    })?;
+    let Some(fp) = app
+        .dialog()
+        .file()
+        .set_title("Save an encrypted backup")
+        .set_file_name(format!("money-map-backup-{}.age", ymd(now_secs())))
+        .add_filter("money-map vault", &["age"])
+        .blocking_save_file()
+    else {
+        return Ok(None);
+    };
+    let dest = fp.into_path().map_err(|e| e.to_string())?;
+    storage::copy_vault(&src, &dest).map_err(|e| e.to_string())?;
+    Ok(Some(dest.display().to_string()))
+}
+
+/// Called by the UI on user activity, to postpone auto-lock.
+#[tauri::command(async)]
+pub fn heartbeat(state: State<'_, AppState>) -> bool {
+    state.touch();
+    state.session.lock().unwrap().is_some()
+}
+
+/// Unix seconds to a UTC YYYY-MM-DD string.
+fn ymd(secs: u64) -> String {
+    // Howard Hinnant's civil_from_days.
+    let z = (secs / 86_400) as i64 + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dates_from_unix() {
+        assert_eq!(ymd(0), "1970-01-01");
+        assert_eq!(ymd(1_709_164_800), "2024-02-29");
+    }
+
+    #[test]
+    fn passphrase_policy() {
+        assert!(!strength("password123").acceptable);
+        assert!(!strength("Tr0ub4dor&3").acceptable); // too short
+        assert!(strength("velvet otter juggles nine cold lanterns").acceptable);
+    }
+}
