@@ -1,7 +1,8 @@
 <script>
   import { untrack } from "svelte";
   import { api, money, centsToInput, errText, niceDate, plural, today, tone } from "../api.js";
-  import { checkInStatus, entriesFor, isDebt, parseAmount, returns, trackedAccounts, typeLabel, valueAt } from "./finance.js";
+  import { checkInStatus, entriesFor, isDebt, parseAmount, returns, settle, trackedAccounts, typeLabel, valueAt } from "./finance.js";
+  import PastMonths from "./PastMonths.svelte";
   import Symbol from "./Symbol.svelte";
 
   let { view, onChange, onError, onClose } = $props();
@@ -22,15 +23,23 @@
   // What has been typed but not saved, per account, so changing tabs is safe.
   let drafts = $state({});
   let finished = $state(false);
+  // Filling in past months: what is typed there, per account.
+  let past = $state(false);
+  let sheets = $state({});
+  let leaving = $state(false);
+  const unsaved = $derived(accounts.filter((a) => Object.keys(sheets[a.id]?.cells ?? {}).length));
+  const close = () => (unsaved.length ? (leaving = true) : onClose());
   let busy = $state(false);
 
   function draftFor(a, date) {
     const saved = data.entries.find((e) => e.account_id === a.id && e.date === date);
-    const none = !entriesFor(data, a.id).length;
+    // The first entry holds everything put in until then.
+    const first = !entriesFor(data, a.id).some((e) => e.date < date);
+    const total = saved ? saved.invested_total != null : first;
     return {
       date,
-      mode: none ? "total" : "period",
-      invested: saved ? centsToInput(saved.paid_in) : "",
+      mode: total ? "total" : "period",
+      invested: saved ? centsToInput(saved.invested_total ?? saved.paid_in) : "",
       withdrawn: saved?.withdrawn ? centsToInput(saved.withdrawn) : "",
       value: saved ? centsToInput(isDebt(a) ? -saved.value : saved.value) : "",
     };
@@ -57,17 +66,20 @@
     if (!draft) return null;
     const value = parseAmount(draft.value);
     if (value === null) return null;
-    if (!invests) return { value: debt ? -value : value, paid_in: 0, withdrawn: 0 };
+    if (!invests) return { value: debt ? -value : value, paid_in: 0, withdrawn: 0, invested_total: null };
     const invested = draft.invested.trim() === "" && draft.mode === "period" ? 0 : parseAmount(draft.invested);
     const withdrawn = draft.withdrawn.trim() === "" ? 0 : parseAmount(draft.withdrawn);
     if (invested === null || withdrawn === null) return null;
-    return { value, paid_in: draft.mode === "total" ? invested - paidBefore : invested, withdrawn };
+    return { value, paid_in: draft.mode === "total" ? invested - paidBefore : invested, withdrawn, invested_total: draft.mode === "total" ? invested : null };
   });
-  const problem = $derived(
-    typed && typed.paid_in < 0 && draft.mode === "total"
-      ? `You have already recorded ${money(paidBefore, account.currency)} invested. If you took money out, enter it as withdrawn.`
-      : "",
-  );
+  const problem = $derived.by(() => {
+    if (!typed) return "";
+    if (typed.paid_in < 0 && draft.mode === "total")
+      return `You have already recorded ${money(paidBefore, account.currency)} invested. If you took money out, enter it as withdrawn.`;
+    // An entry for an earlier date can also clash with a later total.
+    const later = settle([...entries.filter((e) => e !== replacing), { ...typed, date: draft.date }]).find((e) => e.date > draft.date && e.paid_in < 0);
+    return later ? `You recorded ${money(later.invested_total, account.currency)} invested in total by ${niceDate(later.date)}. Enter less than that, or change that entry first.` : "";
+  });
   const result = $derived(invests && typed && !problem ? returns([...earlier, typed]) : null);
   const previous = $derived(earlier.at(-1)?.value ?? (account && !entries.length ? valueAt(data, account) : null));
 
@@ -77,14 +89,15 @@
     busy = true;
     try {
       const id = account.id;
-      const v = await api.upsertEntry({
+      const v = await api.saveEntries([{
         id: replacing?.id ?? "",
         account_id: id,
         date: draft.date,
         value: centsToInput(typed.value),
         paid_in: centsToInput(typed.paid_in),
         withdrawn: centsToInput(typed.withdrawn),
-      });
+        invested_total: typed.invested_total === null ? null : centsToInput(typed.invested_total),
+      }]);
       onChange(v);
       delete drafts[id];
       const left = checkInStatus(v.data, now).pending;
@@ -101,7 +114,7 @@
 
   async function remove(e) {
     try {
-      onChange(await api.deleteEntry(e.id));
+      onChange(await api.saveEntries([], [e.id]));
       if (draft.date === e.date) delete drafts[account.id];
     } catch (err) {
       onError(errText(err));
@@ -133,10 +146,20 @@
   <header class="entry-head">
     <h1>Data entry</h1>
     <span class="muted">{pending.size ? `${plural(pending.size, "account")} to do` : `Up to date. Next entry ${niceDate(status.due)}.`}</span>
-    <button onclick={onClose}>Back to dashboard</button>
+    <button onclick={() => ((past = !past), (finished = leaving = false))}>{past ? "Back to today's entry" : "Fill in past months"}</button>
+    <button onclick={close}>Back to dashboard</button>
   </header>
+  {#if leaving && unsaved.length}
+    <div class="banner error" role="alert">
+      You haven't saved the past months for {unsaved.map((a) => a.name).join(", ")}.
+      <button class="link" onclick={() => ((past = true), (currentId = unsaved[0].id), (leaving = false))}>Go back to them</button>
+      <button class="link danger" onclick={onClose}>Leave without saving</button>
+    </div>
+  {/if}
 
-  {#if finished}
+  {#if past && account}
+    <div class="entry-body wide-body">{#key account.id}<PastMonths {view} {account} bind:sheet={sheets[account.id]} {onChange} {onError} />{/key}</div>
+  {:else if finished}
     <div class="entry-body"><section class="card all-done">
       <Symbol name="flag" size={40} />
       <h2>All done</h2>

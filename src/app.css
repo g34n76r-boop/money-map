@@ -248,6 +248,8 @@ table.types { background: var(--panel); }
 .entry-head h1 { font-size: 22px; margin: 0; } .entry-head .muted { flex: 1; }
 .entry-body { flex: 1; width: 100%; max-width: 980px; margin: 0 auto; padding: 24px 20px; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 16px; align-content: start; align-items: start; }
 .entry-body > div { display: grid; gap: 16px; }
+.entry-body.wide-body { grid-template-columns: minmax(0, 1fr); }
+.past h2 { margin: 0; } .past td { padding-top: 4px; padding-bottom: 4px; } .past td .amount { width: 130px; text-align: right; } .past .note-col { width: 100%; }
 .field { margin: 12px 0; display: grid; gap: 6px; justify-items: start; } .field > span { font-weight: 600; font-size: 15px; } .field > input { width: 100%; }
 .hero { font-size: 44px; font-weight: 700; line-height: 1.1; margin: 0; } .hero-sub { font-size: 20px; }
 dl { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin: 0; } dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; } dt { color: var(--muted); }
@@ -255,7 +257,7 @@ dl { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin: 0; }
 .sheet-tabs { position: sticky; bottom: 0; display: flex; align-items: flex-start; gap: 6px; padding: 0 12px 10px; background: var(--paper); border-top: 2px solid var(--ink); }
 .tabs { display: flex; gap: 4px; overflow-x: auto; flex: 1; }
 .tab { border: 1px solid var(--line); border-top: 0; border-radius: 0 0 6px 6px; white-space: nowrap; padding: 8px 14px; margin: 0 0 2px; }
-.tab.active { background: var(--blue); border-color: var(--blue); color: var(--on-blue); font-weight: 600; }
+.tab.active, .tab.active:hover:not(:disabled) { background: var(--blue); border-color: var(--blue); color: var(--on-blue); font-weight: 600; }
 .mark { margin-left: 5px; font-weight: 700; } .mark.ok { color: var(--pos); } .tab.active .mark { color: inherit; }
 .shift { border: 0; background: none; padding: 7px 10px; }
 

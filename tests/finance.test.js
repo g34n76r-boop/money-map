@@ -172,3 +172,20 @@ test("the backend has the same built-in investment categories", () => {
   const rust = readFileSync(new URL("../src-tauri/src/model.rs", import.meta.url), "utf8").match(/ASSET_CATEGORIES: [^=]*= &\[([^;]*)\];/)[1];
   assert.deepEqual([...rust.matchAll(/\("(.*?)", "(.*?)"\)/g)].map((m) => [m[1], m[2]]), f.GROUPS);
 });
+
+test("older entries never count money twice", () => {
+  const total = (date, invested_total) => ({ ...entry("a", date), invested_total });
+  const s = f.settle([total("2026-12-01", 1000), total("2026-09-01", 500), entry("a", "2026-10-01", 0, 100), total("2026-11-01", 800)]);
+  assert.deepEqual(s.map((e) => e.paid_in), [500, 100, 200, 200]);
+  assert.deepEqual(s.map((e) => e.invested), [500, 600, 800, 1000]);
+  assert.equal(f.settle([entry("a", "2026-01-01", 0, 300), total("2026-02-01", 200)])[1].paid_in, -100);
+});
+
+test("one row a month for past figures", () => {
+  const list = [entry("a", "2026-02-03"), entry("a", "2026-02-20")];
+  const rows = f.pastRows(list, "2026-03-10", 13);
+  assert.equal(rows.length, 13);
+  assert.deepEqual([rows[0].month, rows[0].date, rows[0].entry], ["2025-03", "2025-03-31", null]);
+  assert.deepEqual(rows.slice(-2).map((r) => r.date), ["2026-02-20", "2026-03-10"]);
+  assert.equal(rows.at(-2).entry, list[1]);
+});

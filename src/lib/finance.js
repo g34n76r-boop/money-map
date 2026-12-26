@@ -166,6 +166,30 @@ export function valueAt(data, account, date = "9999-12-31") {
   return tx.reduce((sum, t) => sum + t.amount, account.opening_balance);
 }
 
+/** Entries in date order with `paid_in` worked out for those that gave a total,
+ *  and `invested`, the running total. The backend does the same on saving. */
+export function settle(entries) {
+  let invested = 0;
+  return entries.toSorted((a, b) => (a.date < b.date ? -1 : 1)).map((e) => {
+    const paid_in = e.invested_total == null ? e.paid_in : e.invested_total - invested;
+    invested += paid_in;
+    return { ...e, paid_in, invested };
+  });
+}
+
+/** One row a month for filling in past figures, oldest first and ending this
+ *  month: { month, date, entry }. A month with entries shows its last one;
+ *  otherwise the date is the end of the month, or today. */
+export function pastRows(entries, today, months) {
+  const last = +today.slice(0, 4) * 12 + +today.slice(5, 7) - 1;
+  return Array.from({ length: months }, (_, i) => {
+    const n = last - months + 1 + i, y = Math.floor(n / 12), m = (n % 12) + 1;
+    const month = `${y}-${pad(m)}`;
+    const entry = entries.findLast((e) => e.date.startsWith(month)) ?? null;
+    return { month, date: entry?.date ?? (n === last ? today : `${month}-${pad(daysInMonth(y, m))}`), entry };
+  });
+}
+
 /** Return on a list of entries. Withdrawals count as money back:
  *  return = value + withdrawn - paid in, as a share of what was paid in. */
 export function returns(entries) {

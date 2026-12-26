@@ -23,6 +23,10 @@ restore by copying it. Nothing is ever sent over the network.
 3. **Schedule.** Add the dates money arrives in and leaves the main accounts,
    including monthly and annual subscriptions.
 
+**To add older figures**, open Data entry and choose Fill in past months: a table
+for each account with a row a month. Money invested is given as a total or as the
+amount since the entry before, and adding older entries never counts it twice.
+
 **Once set up**, the app has four tabs:
 
 - **Dashboard**: what you own by type over time, as stacked areas or columns,

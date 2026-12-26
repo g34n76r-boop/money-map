@@ -433,31 +433,35 @@ pub struct EntryInput {
     value: String,
     paid_in: String,
     withdrawn: String,
+    /// Given instead of `paid_in` when the user typed the total so far.
+    invested_total: Option<String>,
 }
 
 #[tauri::command(async)]
-pub fn upsert_entry(state: State<'_, AppState>, entry: EntryInput) -> Res<serde_json::Value> {
-    let value = model::parse_amount(&entry.value)?;
-    let paid_in = model::parse_amount(&entry.paid_in)?;
-    let withdrawn = model::parse_amount(&entry.withdrawn)?;
-    mutate(&state, |v| {
-        v.upsert_entry(Entry {
-            id: entry.id,
-            account_id: entry.account_id,
-            date: entry.date,
-            value,
-            paid_in,
-            withdrawn,
+pub fn save_entries(
+    state: State<'_, AppState>,
+    entries: Vec<EntryInput>,
+    remove: Vec<String>,
+) -> Res<serde_json::Value> {
+    let list = entries
+        .into_iter()
+        .map(|e| {
+            Ok(Entry {
+                value: model::parse_amount(&e.value)?,
+                paid_in: model::parse_amount(&e.paid_in)?,
+                withdrawn: model::parse_amount(&e.withdrawn)?,
+                invested_total: e
+                    .invested_total
+                    .as_deref()
+                    .map(model::parse_amount)
+                    .transpose()?,
+                id: e.id,
+                account_id: e.account_id,
+                date: e.date,
+            })
         })
-    })
-}
-
-#[tauri::command(async)]
-pub fn delete_entry(state: State<'_, AppState>, id: String) -> Res<serde_json::Value> {
-    mutate(&state, |v| {
-        v.delete_entry(&id);
-        Ok(())
-    })
+        .collect::<Res<Vec<_>>>()?;
+    mutate(&state, |v| v.save_entries(list, &remove))
 }
 
 #[derive(Deserialize)]

@@ -65,6 +65,10 @@ pub struct Settings {
     /// the user removes stay removed.
     #[serde(default)]
     pub treats_added: bool,
+    /// Whether first entries from before `invested_total` existed have been
+    /// marked as totals.
+    #[serde(default)]
+    pub totals_marked: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Zeroize, ZeroizeOnDrop, PartialEq)]
@@ -97,6 +101,7 @@ impl Default for Settings {
             spending_target: 0,
             chart_colours: Vec::new(),
             treats_added: false,
+            totals_marked: true,
         }
     }
 }
@@ -200,6 +205,10 @@ pub struct Entry {
     /// zero for accounts that don't track returns.
     pub paid_in: i64,
     pub withdrawn: i64,
+    /// Everything put in up to this date, when that is what the user gave.
+    /// `paid_in` then follows from the entries before it.
+    #[serde(default)]
+    pub invested_total: Option<i64>,
 }
 
 /// One non-essential purchase.
@@ -324,6 +333,17 @@ impl Vault {
     pub fn upgrade(&mut self) {
         self.format_version = FORMAT_VERSION;
         self.fill_slots();
+        if !self.settings.totals_marked {
+            // An account's first entry holds everything put in until then.
+            let mut seen: Vec<String> = Vec::new();
+            for e in &mut self.entries {
+                if !seen.contains(&e.account_id) {
+                    seen.push(e.account_id.clone());
+                    e.invested_total = (e.paid_in > 0).then_some(e.paid_in);
+                }
+            }
+            self.settings.totals_marked = true;
+        }
         if !self.settings.treats_added {
             self.add_treats();
         }
@@ -586,34 +606,65 @@ impl Vault {
         self.schedule.retain(|s| s.id != id);
     }
 
-    /// Record a check-in. A second one for the same account and date replaces
-    /// the first.
-    pub fn upsert_entry(&mut self, mut e: Entry) -> Result<(), String> {
-        let Some(account) = self.accounts.iter().find(|a| a.id == e.account_id) else {
-            return Err("Choose an account".into());
-        };
-        if !valid_date(&e.date) {
-            return Err("Date must be YYYY-MM-DD".into());
+    /// Record, replace and remove check-ins, all or none of them. A second one
+    /// for the same account and date replaces the first.
+    pub fn save_entries(&mut self, list: Vec<Entry>, remove: &[String]) -> Result<(), String> {
+        let before = self.entries.clone();
+        let done = self.put_entries(list, remove);
+        if done.is_err() {
+            self.entries = before;
         }
-        if e.paid_in < 0 || e.withdrawn < 0 {
-            return Err(
-                "Money put in and taken out can't be negative. If you took money out, enter it as withdrawn."
-                    .into(),
-            );
-        }
-        if !account.track_returns {
-            e.paid_in = 0;
-            e.withdrawn = 0;
-        }
-        self.entries
-            .retain(|x| x.id == e.id || x.account_id != e.account_id || x.date != e.date);
-        upsert(&mut self.entries, e, |x| &x.id);
-        self.entries.sort_by(|a, b| a.date.cmp(&b.date));
-        Ok(())
+        done
     }
 
-    pub fn delete_entry(&mut self, id: &str) {
-        self.entries.retain(|e| e.id != id);
+    fn put_entries(&mut self, list: Vec<Entry>, remove: &[String]) -> Result<(), String> {
+        self.entries.retain(|e| !remove.contains(&e.id));
+        for mut e in list {
+            let Some(account) = self.accounts.iter().find(|a| a.id == e.account_id) else {
+                return Err("Choose an account".into());
+            };
+            if !valid_date(&e.date) {
+                return Err("Date must be YYYY-MM-DD".into());
+            }
+            if e.paid_in < 0 || e.withdrawn < 0 || e.invested_total.is_some_and(|t| t < 0) {
+                return Err(
+                    "Money put in and taken out can't be negative. If you took money out, enter it as withdrawn."
+                        .into(),
+                );
+            }
+            if !account.track_returns {
+                e.paid_in = 0;
+                e.withdrawn = 0;
+                e.invested_total = None;
+            }
+            self.entries
+                .retain(|x| x.id == e.id || x.account_id != e.account_id || x.date != e.date);
+            upsert(&mut self.entries, e, |x| &x.id);
+        }
+        self.entries.sort_by(|a, b| a.date.cmp(&b.date));
+        self.settle()
+    }
+
+    /// Work out `paid_in` for entries that gave a total, from the entries
+    /// before them, so that adding older ones never counts money twice.
+    /// Mirrored by settle() in `src/lib/finance.js`.
+    fn settle(&mut self) -> Result<(), String> {
+        for a in &self.accounts {
+            let mut sum = 0;
+            for e in self.entries.iter_mut().filter(|e| e.account_id == a.id) {
+                if let Some(total) = e.invested_total {
+                    if total < sum {
+                        return Err(format!(
+                            "The total invested in {} by {} is less than what was invested before that date",
+                            a.name, e.date
+                        ));
+                    }
+                    e.paid_in = total - sum;
+                }
+                sum += e.paid_in;
+            }
+        }
+        Ok(())
     }
 
     /// Record a non-essential purchase under the category called `category`.
@@ -867,7 +918,11 @@ mod tests {
             value,
             paid_in,
             withdrawn: 0,
+            invested_total: None,
         }
+    }
+    fn put(v: &mut Vault, e: Entry) -> Result<(), String> {
+        v.save_entries(vec![e], &[])
     }
 
     #[test]
@@ -884,7 +939,7 @@ mod tests {
         assert_eq!(v.accounts[0].currency, "GBP");
 
         v.upsert_flow(transfer(&ids[0], &ids[1]), "").unwrap();
-        v.upsert_entry(entry(&ids[0], "2026-01-02", 5, 0)).unwrap();
+        put(&mut v, entry(&ids[0], "2026-01-02", 5, 0)).unwrap();
         assert!(v.delete_account(&ids[0]).is_err());
         v.delete_account(&ids[1]).unwrap();
         assert!(v.flows.is_empty());
@@ -937,17 +992,14 @@ mod tests {
     fn entries_replace_same_day_and_stay_sorted() {
         let (mut v, ids) = vault_with(&["A"]);
         v.accounts[0].track_returns = true;
-        v.upsert_entry(entry(&ids[0], "2026-02-01", 200, 50))
-            .unwrap();
-        v.upsert_entry(entry(&ids[0], "2026-01-01", 100, 100))
-            .unwrap();
-        v.upsert_entry(entry(&ids[0], "2026-02-01", 250, 60))
-            .unwrap();
+        put(&mut v, entry(&ids[0], "2026-02-01", 200, 50)).unwrap();
+        put(&mut v, entry(&ids[0], "2026-01-01", 100, 100)).unwrap();
+        put(&mut v, entry(&ids[0], "2026-02-01", 250, 60)).unwrap();
         let got: Vec<_> = v.entries.iter().map(|e| (e.value, e.paid_in)).collect();
         assert_eq!(got, [(100, 100), (250, 60)]);
-        assert!(v.upsert_entry(entry(&ids[0], "2026-03-01", 1, -1)).is_err());
+        assert!(put(&mut v, entry(&ids[0], "2026-03-01", 1, -1)).is_err());
         v.accounts[0].track_returns = false;
-        v.upsert_entry(entry(&ids[0], "2026-03-01", 1, 9)).unwrap();
+        put(&mut v, entry(&ids[0], "2026-03-01", 1, 9)).unwrap();
         assert_eq!(v.entries[2].paid_in, 0);
     }
 
@@ -959,6 +1011,65 @@ mod tests {
         assert!(v.reorder_accounts(&[a.clone(), a.clone()]).is_err());
         v.reorder_accounts(&[b, a]).unwrap();
         assert_eq!(v.accounts[0].name, "B");
+    }
+
+    #[test]
+    fn older_entries_never_count_money_twice() {
+        let (mut v, ids) = vault_with(&["A", "B"]);
+        for a in &mut v.accounts {
+            a.track_returns = true;
+        }
+        let total = |date: &str, t: i64| {
+            let mut e = entry(&ids[0], date, 1, 0);
+            e.invested_total = Some(t);
+            e
+        };
+        let paid = |v: &Vault| -> Vec<i64> {
+            let mine = v.entries.iter().filter(|e| e.account_id == ids[0]);
+            mine.map(|e| e.paid_in).collect()
+        };
+        put(&mut v, entry(&ids[1], "2025-01-01", 1, 700)).unwrap();
+        put(&mut v, total("2026-12-01", 1000)).unwrap();
+        // Older figures added afterwards, in one go and out of order.
+        v.save_entries(
+            vec![
+                total("2026-11-01", 800),
+                total("2026-09-01", 500),
+                entry(&ids[0], "2026-10-01", 1, 100),
+            ],
+            &[],
+        )
+        .unwrap();
+        assert_eq!(paid(&v), [500, 100, 200, 200]);
+        // A total that can't be right changes nothing at all.
+        let before = v.entries.clone();
+        let bad = vec![
+            entry(&ids[0], "2026-08-01", 1, 5),
+            total("2026-10-15", 2000),
+        ];
+        assert!(v.save_entries(bad, &[]).is_err());
+        assert_eq!(v.entries, before);
+        // Removing one leaves the later totals as they were given.
+        let sept = before.iter().find(|e| e.date == "2026-09-01").unwrap();
+        v.save_entries(vec![], &[sept.id.clone()]).unwrap();
+        assert_eq!(paid(&v), [100, 700, 200]);
+        assert_eq!(v.entries[0].paid_in, 700, "other accounts are left alone");
+    }
+
+    #[test]
+    fn first_entries_in_older_files_become_totals() {
+        let (mut v, ids) = vault_with(&["A"]);
+        v.accounts[0].track_returns = true;
+        put(&mut v, entry(&ids[0], "2026-01-01", 1, 100)).unwrap();
+        put(&mut v, entry(&ids[0], "2026-02-01", 1, 50)).unwrap();
+        v.settings.totals_marked = false;
+        v.upgrade();
+        let totals = |v: &Vault| -> Vec<_> { v.entries.iter().map(|e| e.invested_total).collect() };
+        assert_eq!(totals(&v), [Some(100), None]);
+        // Only once: a first entry given as "this month" later stays that way.
+        v.entries[0].invested_total = None;
+        v.upgrade();
+        assert_eq!(totals(&v), [None, None]);
     }
 
     #[test]
