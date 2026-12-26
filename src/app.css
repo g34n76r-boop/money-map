@@ -152,6 +152,8 @@ main { flex: 1; padding: 20px; }
 .row-form .amount { width: 100px; flex: none; text-align: right; }
 .plan-line { display: flex; gap: 22px; flex-wrap: wrap; }
 .chips { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.chips.below { margin-top: 12px; }
+.chip.on { background: var(--water); border-color: var(--blue); }
 .chip { padding: 2px 11px; border-radius: 20px; border-color: var(--line); font-size: 15px; }
 
 table { width: 100%; border-collapse: collapse; }
@@ -172,7 +174,7 @@ table.types { background: var(--panel); }
 .tile { flex: 1 1 200px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 12px 18px; }
 .tile span { display: block; color: var(--muted); }
 .tile strong { white-space: nowrap; font-size: 28px; line-height: 1.2; }
-.tile em { font-style: normal; margin-left: 10px; font-size: 18px; color: var(--muted); }
+.tile em { font-style: normal; margin-left: 10px; font-size: 18px; }
 .toggles, .stepper { display: flex; gap: 10px; }
 .segmented { display: flex; flex-wrap: wrap; }
 .segmented button { border-radius: 0; margin-left: -1px; border-color: var(--line); }
@@ -209,6 +211,16 @@ table.types { background: var(--panel); }
 .tip { position: absolute; top: 12px; margin-left: 12px; padding: 9px 13px; background: var(--panel); border: 1px solid var(--muted); border-radius: 3px; font-size: 14px; pointer-events: none; white-space: nowrap; z-index: 1; }
 .tip.flip { transform: translateX(-100%); margin-left: -12px; }
 .tip span { display: block; } .tip b { font-variant-numeric: tabular-nums; margin-left: 8px; }
+
+/* Non-essential spending */
+.dim .slice { opacity: .35; }
+.key-table td { padding-top: 4px; padding-bottom: 4px; }
+.zone { fill: var(--woodland); opacity: .17; } .target { stroke: var(--woodland); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.trend { fill: none; stroke: var(--g-cash); stroke-width: 2; stroke-linejoin: round; }
+.dot { fill: var(--g-cash); stroke: var(--panel); stroke-width: 2; } .dot.over { fill: var(--neg); }
+.key.trend-key { height: 0; border-top: 2px solid var(--g-cash); border-radius: 0; vertical-align: 4px; }
+.key.zone-key { background: color-mix(in srgb, var(--woodland) 17%, var(--panel)); border: 1px dashed var(--woodland); }
+.key.over-key { background: var(--neg); border-radius: 50%; }
 
 /* Data entry: account tabs along the bottom, like sheet tabs */
 .entry { flex: 1; display: flex; flex-direction: column; }

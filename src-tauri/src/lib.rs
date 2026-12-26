@@ -121,6 +121,8 @@ pub fn run() {
             commands::delete_schedule_item,
             commands::upsert_entry,
             commands::delete_entry,
+            commands::upsert_expense,
+            commands::delete_expense,
             commands::update_settings,
             commands::change_passphrase,
             commands::backup_vault,

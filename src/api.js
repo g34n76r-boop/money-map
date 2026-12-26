@@ -22,6 +22,8 @@ export const api = {
   deleteScheduleItem: (id) => invoke("delete_schedule_item", { id }),
   upsertEntry: (entry) => invoke("upsert_entry", { entry }),
   deleteEntry: (id) => invoke("delete_entry", { id }),
+  upsertExpense: (expense) => invoke("upsert_expense", { expense }),
+  deleteExpense: (id) => invoke("delete_expense", { id }),
   updateSettings: (settings) => invoke("update_settings", { settings }),
   changePassphrase: (current, next, confirm) =>
     invoke("change_passphrase", { current, new: next, confirm }),
@@ -54,6 +56,9 @@ export function moneyShort(cents, currency = "GBP") {
 export function niceDate(d) {
   return new Date(`${d}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 }
+
+/** Class for a figure that is good when up and bad when down. */
+export const tone = (v) => (v > 0 ? "pos" : v < 0 ? "neg" : "");
 
 export const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 

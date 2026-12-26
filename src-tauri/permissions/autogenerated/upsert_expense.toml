@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-upsert-expense"
+description = "Enables the upsert_expense command without any pre-configured scope."
+commands.allow = ["upsert_expense"]
+
+[[permission]]
+identifier = "deny-upsert-expense"
+description = "Denies the upsert_expense command without any pre-configured scope."
+commands.deny = ["upsert_expense"]

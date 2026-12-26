@@ -20,6 +20,8 @@ const COMMANDS: &[&str] = &[
     "delete_schedule_item",
     "upsert_entry",
     "delete_entry",
+    "upsert_expense",
+    "delete_expense",
     "update_settings",
     "change_passphrase",
     "backup_vault",

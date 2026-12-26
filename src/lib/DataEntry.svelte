@@ -1,6 +1,6 @@
 <script>
   import { untrack } from "svelte";
-  import { api, money, centsToInput, errText, niceDate, plural, today } from "../api.js";
+  import { api, money, centsToInput, errText, niceDate, plural, today, tone } from "../api.js";
   import { checkInStatus, entriesFor, isDebt, KINDS, parseAmount, returns, trackedAccounts, valueAt } from "./finance.js";
   import Symbol from "./Symbol.svelte";
 
@@ -172,7 +172,7 @@
           <input class="big" inputmode="decimal" placeholder="0.00" value={draft.value} oninput={(e) => set({ value: e.currentTarget.value })} required autofocus={!invests} />
         </label>
         {#if previous !== null}
-          <p class="muted small">Last time: {money(debt ? -previous : previous, account.currency)}{#if typed && !invests}, a change of {signed(debt ? previous - typed.value : typed.value - previous)}{/if}</p>
+          <p class="muted small">Last time: {money(debt ? -previous : previous, account.currency)}{#if typed && !invests}, a change of <span class:neg={(debt ? previous - typed.value : typed.value - previous) < 0}>{signed(debt ? previous - typed.value : typed.value - previous)}</span>{/if}</p>
         {/if}
         {#if problem}<p class="error" role="alert">{problem}</p>{/if}
 
@@ -184,8 +184,8 @@
           <section class="card result" aria-live="polite">
             <h3>Return</h3>
             {#if result}
-              <p class="hero" class:pos={result.gain > 0} class:neg={result.gain < 0}>{signed(result.gain)}</p>
-              <p class="hero-sub">{result.pct === null ? "Enter money invested to see a percentage" : `${result.pct > 0 ? "+" : ""}${result.pct.toFixed(2)}%`}</p>
+              <p class="hero {tone(result.gain)}">{signed(result.gain)}</p>
+              <p class="hero-sub {result.pct === null ? "" : tone(result.gain)}">{result.pct === null ? "Enter money invested to see a percentage" : `${result.pct > 0 ? "+" : ""}${result.pct.toFixed(2)}%`}</p>
               <dl>
                 <dt>Value now</dt><dd>{money(typed.value, account.currency)}</dd>
                 <dt>Plus withdrawn</dt><dd>{money(result.withdrawn, account.currency)}</dd>
@@ -202,7 +202,7 @@
                 {#each entries.toReversed().slice(0, 12) as e (e.id)}
                   <tr class:editing={e.date === draft.date}>
                     <td class="nowrap">{niceDate(e.date)}</td>
-                    <td class="num">{money(debt ? -e.value : e.value, account.currency)}</td>
+                    <td class="num" class:neg={!debt && e.value < 0}>{money(debt ? -e.value : e.value, account.currency)}</td>
                     <td class="row-actions"><button class="link" onclick={() => load(e.date)}>Edit</button><button class="link danger" onclick={() => remove(e)}>Delete</button></td>
                   </tr>
                 {/each}

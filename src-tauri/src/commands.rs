@@ -9,7 +9,7 @@ use tauri::State;
 use tauri_plugin_dialog::DialogExt;
 use zeroize::Zeroizing;
 
-use crate::model::{self, Account, Entry, Flow, ScheduleItem, Settings, Vault};
+use crate::model::{self, Account, Entry, Expense, Flow, ScheduleItem, Settings, Vault};
 use crate::{now_secs, save_session, storage, AppState, Session};
 
 type Res<T> = Result<T, String>;
@@ -453,6 +453,42 @@ pub fn upsert_entry(state: State<'_, AppState>, entry: EntryInput) -> Res<serde_
 pub fn delete_entry(state: State<'_, AppState>, id: String) -> Res<serde_json::Value> {
     mutate(&state, |v| {
         v.delete_entry(&id);
+        Ok(())
+    })
+}
+
+#[derive(Deserialize)]
+pub struct ExpenseInput {
+    #[serde(default)]
+    id: String,
+    date: String,
+    item: String,
+    /// The category's name; a new one is created.
+    category: String,
+    amount: String,
+}
+
+#[tauri::command(async)]
+pub fn upsert_expense(state: State<'_, AppState>, expense: ExpenseInput) -> Res<serde_json::Value> {
+    let amount = model::parse_amount(&expense.amount)?;
+    mutate(&state, |v| {
+        v.upsert_expense(
+            Expense {
+                id: expense.id,
+                date: expense.date,
+                item: expense.item,
+                category_id: String::new(),
+                amount,
+            },
+            &expense.category,
+        )
+    })
+}
+
+#[tauri::command(async)]
+pub fn delete_expense(state: State<'_, AppState>, id: String) -> Res<serde_json::Value> {
+    mutate(&state, |v| {
+        v.delete_expense(&id);
         Ok(())
     })
 }

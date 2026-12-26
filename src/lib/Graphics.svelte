@@ -1,7 +1,9 @@
 <script>
-  import { money, niceDate, today } from "../api.js";
+  import { money, niceDate, today, tone } from "../api.js";
   import { activeAccounts, addDays, entriesFor, isDebt, KINDS, returns, valueAt } from "./finance.js";
   import Diversification from "./Diversification.svelte";
+  import SpendingLine from "./SpendingLine.svelte";
+  import SpendingPie from "./SpendingPie.svelte";
   import Symbol from "./Symbol.svelte";
 
   let { view } = $props();
@@ -37,13 +39,18 @@
 
 {#if mine.length}
   <div class="tiles">
-    <div class="tile"><span>Net worth</span><strong>{money(worth, cur)}</strong></div>
-    {#if hadBefore}<div class="tile"><span>Since the end of last month</span><strong>{signed(change, cur)}</strong></div>{/if}
-    {#if total}<div class="tile"><span>Investment return</span><strong>{signed(total.gain, cur)}</strong><em>{percent(total.pct)}</em></div>{/if}
+    <div class="tile"><span>Net worth</span><strong class:neg={worth < 0}>{money(worth, cur)}</strong></div>
+    {#if hadBefore}<div class="tile"><span>Since the end of last month</span><strong class={tone(change)}>{signed(change, cur)}</strong></div>{/if}
+    {#if total}<div class="tile"><span>Investment return</span><strong class={tone(total.gain)}>{signed(total.gain, cur)}</strong><em class={tone(total.gain)}>{percent(total.pct)}</em></div>{/if}
   </div>
 {/if}
 
 <section class="card"><Diversification {data} today={now} /></section>
+
+<div class="two">
+  <section class="card"><SpendingPie {data} today={now} /></section>
+  <section class="card"><SpendingLine {data} today={now} /></section>
+</div>
 
 {#if rows.length}
   <section class="card scroll">
@@ -56,9 +63,9 @@
             <td><span class="with-symbol"><Symbol name={r.a.kind} /><span>{r.a.name}{#if KINDS[r.a.kind]?.label !== r.a.name}<small class="muted">{KINDS[r.a.kind]?.label}</small>{/if}</span></span></td>
             <td class="num">{r.ret ? money(r.ret.paidIn, r.a.currency) : ""}</td>
             <td class="num">{r.ret?.withdrawn ? money(r.ret.withdrawn, r.a.currency) : ""}</td>
-            <td class="num"><strong>{money(r.value, r.a.currency)}</strong></td>
-            <td class="num" class:neg={r.ret?.gain < 0} class:pos={r.ret?.gain > 0}>{r.ret ? signed(r.ret.gain, r.a.currency) : ""}</td>
-            <td class="num" class:neg={r.ret?.gain < 0} class:pos={r.ret?.gain > 0}>{r.ret ? percent(r.ret.pct) : ""}</td>
+            <td class="num" class:neg={r.value < 0}><strong>{money(r.value, r.a.currency)}</strong></td>
+            <td class="num {tone(r.ret?.gain)}">{r.ret ? signed(r.ret.gain, r.a.currency) : ""}</td>
+            <td class="num {tone(r.ret?.gain)}">{r.ret ? percent(r.ret.pct) : ""}</td>
             <td class="nowrap muted">{r.on ? niceDate(r.on) : ""}</td>
           </tr>
         {/each}

@@ -33,6 +33,9 @@ pub struct Vault {
     /// Figures recorded at each check-in.
     #[serde(default)]
     pub entries: Vec<Entry>,
+    /// Individual non-essential purchases. Separate from the cashflow plan.
+    #[serde(default)]
+    pub expenses: Vec<Expense>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Zeroize, ZeroizeOnDrop, PartialEq)]
@@ -51,6 +54,10 @@ pub struct Settings {
     /// YYYY-MM-DD when Getting Started was finished; empty until then.
     #[serde(default)]
     pub setup_completed_on: String,
+    /// Most to spend on non-essentials in a month, in minor units. 0 for no
+    /// target.
+    #[serde(default)]
+    pub spending_target: i64,
 }
 
 fn default_check_in_every() -> String {
@@ -71,6 +78,7 @@ impl Default for Settings {
             check_in_every: default_check_in_every(),
             check_in_day: default_check_in_day(),
             setup_completed_on: String::new(),
+            spending_target: 0,
         }
     }
 }
@@ -103,7 +111,7 @@ pub struct Account {
 pub struct Category {
     pub id: String,
     pub name: String,
-    /// income or expense.
+    /// income or expense for cashflow headings, treat for non-essentials.
     pub kind: String,
 }
 
@@ -167,6 +175,18 @@ pub struct Entry {
     pub withdrawn: i64,
 }
 
+/// One non-essential purchase.
+#[derive(Debug, Clone, Serialize, Deserialize, Zeroize, ZeroizeOnDrop, PartialEq)]
+pub struct Expense {
+    pub id: String,
+    /// YYYY-MM-DD.
+    pub date: String,
+    pub item: String,
+    pub category_id: String,
+    /// Minor units, always positive.
+    pub amount: i64,
+}
+
 pub const ACCOUNT_KINDS: &[&str] = &[
     "checking",
     "cash",
@@ -212,6 +232,7 @@ impl Vault {
             flows: Vec::new(),
             schedule: Vec::new(),
             entries: Vec::new(),
+            expenses: Vec::new(),
         }
     }
 
@@ -302,29 +323,34 @@ impl Vault {
             }
         } else {
             f.to_account_id = None;
-            let name = required_text(name, 60, "Name")?;
             let kind = if f.kind == "income" {
                 "income"
             } else {
                 "expense"
             };
-            let found = self
-                .categories
-                .iter()
-                .find(|c| c.kind == kind && c.name.to_lowercase() == name.to_lowercase())
-                .map(|c| c.id.clone());
-            f.category_id = Some(found.unwrap_or_else(|| {
-                let id = new_id();
-                self.categories.push(Category {
-                    id: id.clone(),
-                    name,
-                    kind: kind.into(),
-                });
-                id
-            }));
+            f.category_id = Some(self.category(name, kind, "Name")?);
         }
         upsert(&mut self.flows, f, |x| &x.id);
         Ok(())
+    }
+
+    /// The id of the category with this name, created if there isn't one.
+    fn category(&mut self, name: &str, kind: &str, field: &str) -> Result<String, String> {
+        let name = required_text(name, 60, field)?;
+        if let Some(c) = self
+            .categories
+            .iter()
+            .find(|c| c.kind == kind && c.name.to_lowercase() == name.to_lowercase())
+        {
+            return Ok(c.id.clone());
+        }
+        let id = new_id();
+        self.categories.push(Category {
+            id: id.clone(),
+            name,
+            kind: kind.into(),
+        });
+        Ok(id)
     }
 
     /// Whether transfers other than `skip` lead from one account to another.
@@ -408,6 +434,25 @@ impl Vault {
         self.entries.retain(|e| e.id != id);
     }
 
+    /// Record a non-essential purchase under the category called `category`.
+    pub fn upsert_expense(&mut self, mut x: Expense, category: &str) -> Result<(), String> {
+        if !valid_date(&x.date) {
+            return Err("Date must be YYYY-MM-DD".into());
+        }
+        x.item = required_text(&x.item, 120, "Item")?;
+        if x.amount <= 0 {
+            return Err("Enter an amount above zero".into());
+        }
+        x.category_id = self.category(category, "treat", "Category")?;
+        upsert(&mut self.expenses, x, |x| &x.id);
+        self.expenses.sort_by(|a, b| a.date.cmp(&b.date));
+        Ok(())
+    }
+
+    pub fn delete_expense(&mut self, id: &str) {
+        self.expenses.retain(|x| x.id != id);
+    }
+
     /// Changing the currency relabels accounts that used the old one. It does
     /// not convert amounts.
     pub fn update_settings(&mut self, mut s: Settings) -> Result<(), String> {
@@ -422,6 +467,9 @@ impl Vault {
         };
         if !(1..=last_day).contains(&s.check_in_day) {
             return Err("Choose a valid day for entering data".into());
+        }
+        if s.spending_target < 0 {
+            return Err("The spending target can't be negative".into());
         }
         if !s.setup_completed_on.is_empty() && !valid_date(&s.setup_completed_on) {
             return Err("Date must be YYYY-MM-DD".into());
@@ -459,7 +507,7 @@ trait IdMut {
 macro_rules! impl_id {
     ($($t:ty),*) => {$(impl IdMut for $t { fn set_id(&mut self, id: String) { self.id = id; } })*};
 }
-impl_id!(Account, Flow, ScheduleItem, Entry);
+impl_id!(Account, Flow, ScheduleItem, Entry, Expense);
 
 pub fn new_id() -> String {
     uuid::Uuid::new_v4().to_string()
@@ -726,6 +774,33 @@ mod tests {
         assert!(v.update_settings(s).is_err());
     }
 
+    #[test]
+    fn expenses_share_categories_and_stay_sorted() {
+        let mut v = Vault::new(1);
+        let before = v.categories.len();
+        let x = |date: &str, amount| Expense {
+            id: String::new(),
+            date: date.into(),
+            item: " Headphones ".into(),
+            category_id: String::new(),
+            amount,
+        };
+        v.upsert_expense(x("2026-02-01", 5000), "Tech").unwrap();
+        v.upsert_expense(x("2026-01-01", 900), "tech ").unwrap();
+        assert_eq!(v.categories.len(), before + 1);
+        assert_eq!(v.expenses[0].date, "2026-01-01");
+        assert_eq!(v.expenses[0].item, "Headphones");
+        // Same name as a cashflow heading, but kept apart from it.
+        v.upsert_expense(x("2026-01-02", 1), "Transport").unwrap();
+        assert_eq!(v.categories.len(), before + 2);
+        assert!(v.upsert_expense(x("2026-01-01", 0), "Tech").is_err());
+        assert!(v.upsert_expense(x("2026-01-01", 5), " ").is_err());
+        assert!(v.upsert_expense(x("1 May", 5), "Tech").is_err());
+        let id = v.expenses[0].id.clone();
+        v.delete_expense(&id);
+        assert_eq!(v.expenses.len(), 2);
+    }
+
     /// A file written by the first prototype still opens, with nothing lost.
     #[test]
     fn reads_format_1() {
@@ -741,5 +816,6 @@ mod tests {
         assert_eq!(v.settings.check_in_every, "monthly");
         assert!(v.settings.setup_completed_on.is_empty());
         assert!(v.accounts[0].tracked);
+        assert!(v.expenses.is_empty());
     }
 }

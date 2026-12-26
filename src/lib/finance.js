@@ -204,3 +204,60 @@ export function tickStep(max, n = 4) {
   const raw = max / n || 1, p = 10 ** Math.floor(Math.log10(raw));
   return [1, 2, 5, 10].find((k) => k * p >= raw) * p;
 }
+
+// ---- non-essential spending --------------------------------------------------
+
+/** Offered before the user has made any categories of their own. */
+export const TREATS = ["Tech", "Travel", "Video games", "Clothing", "Eating out", "Hobbies", "Books and music", "Gifts"];
+
+/** Colours available for categories; any more are drawn together as "Other". */
+export const SLOTS = 8;
+
+const sumAmounts = (list) => list.reduce((t, x) => t + x.amount, 0);
+
+/** First day of a period ending today: "month", "year" (12 months) or "all". */
+export function periodStart(period, today) {
+  if (period === "all") return "0000-00-00";
+  if (period === "month") return `${today.slice(0, 7)}-01`;
+  const m = +today.slice(0, 4) * 12 + +today.slice(5, 7) - 1 - 11;
+  return `${Math.floor(m / 12)}-${pad((m % 12) + 1)}-01`;
+}
+
+/** Spending by category, largest first: [{ id, name, amount, share, slot }].
+ *  A category keeps its colour slot from one period to the next, unless a
+ *  larger one has already taken it. */
+export function spendingByCategory(data, period, today) {
+  const from = periodStart(period, today);
+  const list = data.expenses.filter((x) => x.date >= from && x.date <= today);
+  const total = sumAmounts(list);
+  const treats = data.categories.filter((c) => c.kind === "treat");
+  const rows = treats
+    .map((c, i) => ({ id: c.id, name: c.name, want: i % SLOTS, amount: sumAmounts(list.filter((x) => x.category_id === c.id)) }))
+    .filter((r) => r.amount > 0)
+    .sort((a, b) => b.amount - a.amount);
+  const free = new Set(Array.from({ length: SLOTS }, (_, i) => i));
+  const shown = rows.slice(0, SLOTS).map(({ want, ...r }) => {
+    const slot = free.has(want) ? want : [...free][0];
+    free.delete(slot);
+    return { ...r, slot };
+  });
+  const rest = rows.slice(SLOTS);
+  if (rest.length) shown.push({ id: "other", name: `Other (${rest.length} more)`, amount: sumAmounts(rest), slot: "other" });
+  return { total, rows: shown.map((r) => ({ ...r, share: r.amount / total })) };
+}
+
+/** Total for each month from the first expense, at most 12, with quiet months
+ *  as zero. The last one is the current month so far. */
+export function spendingByMonth(data, today) {
+  const first = data.expenses[0]?.date.slice(0, 7);
+  if (!first || first > today.slice(0, 7)) return [];
+  const start = periodStart("year", today).slice(0, 7);
+  let [y, m] = (first > start ? first : start).split("-").map(Number);
+  const out = [];
+  for (;;) {
+    const month = `${y}-${pad(m)}`;
+    if (month > today.slice(0, 7)) return out;
+    out.push({ month, total: sumAmounts(data.expenses.filter((x) => x.date.startsWith(month) && x.date <= today)) });
+    if (++m > 12) (m = 1), y++;
+  }
+}

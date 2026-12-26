@@ -66,8 +66,8 @@
       {@const d = days[hover - 1]}
       <div class="tip" class:flip={x(hover) > width / 2} style:left="{x(hover)}px">
         <strong>Day {hover}</strong>
-        {#each d.names as i (i.id)}<span>{i.name} <b>{money(i.amount, currency)}</b></span>{/each}
-        <span class="muted">Running total <b>{money(d.balance, currency)}</b></span>
+        {#each d.names as i (i.id)}<span>{i.name} <b class:neg={i.amount < 0}>{money(i.amount, currency)}</b></span>{/each}
+        <span class="muted">Running total <b class:neg={d.balance < 0}>{money(d.balance, currency)}</b></span>
       </div>
     {/if}
     <ul class="legend">

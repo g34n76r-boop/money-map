@@ -26,6 +26,8 @@
     "allow-delete-schedule-item",
     "allow-upsert-entry",
     "allow-delete-entry",
+    "allow-upsert-expense",
+    "allow-delete-expense",
     "allow-update-settings",
     "allow-change-passphrase",
     "allow-backup-vault",

@@ -89,7 +89,7 @@
           <tr class:editing={form.id === i.id}>
             <td class="nowrap">{ordinal(i.day)}{i.month ? ` ${MONTHS[i.month - 1]}` : ""}</td>
             <td>{i.name}{#if i.subscription} <span class="tag">Subscription</span>{/if}</td>
-            <td class="num">{i.amount > 0 ? "+" : ""}{money(i.amount, cur)}</td>
+            <td class="num" class:neg={i.amount < 0}>{i.amount > 0 ? "+" : ""}{money(i.amount, cur)}</td>
             <td class="row-actions">
               <button class="link" onclick={() => edit(i)}>Edit</button>
               <button class="link danger" onclick={() => remove(i)}>Remove</button>

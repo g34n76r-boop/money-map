@@ -10,6 +10,7 @@
   import ScheduleEditor from "./lib/ScheduleEditor.svelte";
   import Settings from "./lib/Settings.svelte";
   import Setup from "./lib/Setup.svelte";
+  import Spending from "./lib/Spending.svelte";
   import Symbol from "./lib/Symbol.svelte";
   import Title from "./lib/Title.svelte";
 
@@ -185,7 +186,7 @@
     <header class="topbar">
       <strong class="brand">money-map</strong>
       <nav aria-label="Dashboard">
-        {#each [["graphics", "Graphics"], ["cashflow", "Cashflow"], ["schedule", "Schedule"]] as [id, label]}
+        {#each [["graphics", "Graphics"], ["cashflow", "Cashflow"], ["schedule", "Schedule"], ["spending", "Spending"]] as [id, label]}
           <button class:active={tab === id} aria-current={tab === id ? "page" : undefined} onclick={() => open(id)}>{label}</button>
         {/each}
       </nav>
@@ -212,6 +213,8 @@
           {/if}
         {:else if tab === "schedule"}
           <ScheduleEditor {view} onChange={changed} onError={(e) => (error = e)} />
+        {:else if tab === "spending"}
+          <Spending {view} onChange={changed} onError={(e) => (error = e)} />
         {:else}
           <Settings {view} onChange={changed} onError={(e) => (error = e)} onNotice={(n) => (notice = n)} />
         {/if}

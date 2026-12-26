@@ -100,3 +100,30 @@ test("sankey layout balances and stays in bounds", () => {
   v.flows[1].amount = 900;
   assert.equal(planTotals(v).short[0].by, 200);
 });
+
+test("non-essential spending by category and month", () => {
+  const cats = Array.from({ length: 10 }, (_, i) => ({ id: `c${i}`, name: `C${i}`, kind: "treat" }));
+  const x = (date, category_id, amount) => ({ date, category_id, amount });
+  const v = vault({
+    categories: [{ id: "pay", name: "Pay", kind: "income" }, ...cats],
+    expenses: [x("2025-01-05", "c0", 999), x("2026-03-02", "c1", 300), x("2026-05-01", "c0", 100), x("2026-05-20", "c1", 300)],
+  });
+  const month = f.spendingByCategory(v, "month", "2026-05-20");
+  assert.equal(month.total, 400);
+  assert.deepEqual(month.rows.map((r) => [r.name, r.amount, r.share, r.slot]), [["C1", 300, 0.75, 1], ["C0", 100, 0.25, 0]]);
+  assert.equal(f.spendingByCategory(v, "year", "2026-05-20").total, 700);
+  assert.equal(f.spendingByCategory(v, "all", "2026-05-20").total, 1699);
+  assert.equal(f.periodStart("year", "2026-05-20"), "2025-06-01");
+  assert.equal(f.periodStart("year", "2026-12-20"), "2026-01-01");
+
+  const months = f.spendingByMonth(v, "2026-05-20");
+  assert.equal(months.length, 12);
+  assert.deepEqual(months.slice(-3).map((m) => m.total), [300, 0, 400]);
+  assert.deepEqual(f.spendingByMonth({ ...v, expenses: [] }, "2026-05-20"), []);
+
+  v.expenses = cats.map((c, i) => x("2026-05-01", c.id, 1000 - i));
+  const many = f.spendingByCategory(v, "month", "2026-05-20").rows;
+  assert.equal(many.length, 9);
+  assert.equal(new Set(many.map((r) => r.slot)).size, 9);
+  assert.equal(many.at(-1).name, "Other (2 more)");
+});

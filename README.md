@@ -18,12 +18,16 @@ restore by copying it. Nothing is ever sent over the network.
 3. **Schedule.** Add the dates money arrives in and leaves the main accounts,
    including monthly and annual subscriptions.
 
-**The dashboard** has three views:
+**The dashboard** has four views:
 
 - **Graphics**: what you own by type over time, as stacked areas or columns,
-  plus net worth and the return on each investment
+  plus net worth, the return on each investment, and non-essential spending by
+  category (pie) and by month against your target (line)
 - **Cashflow**: the Sankey diagram of your monthly plan
 - **Schedule**: one month of payments by day, and what subscriptions cost a year
+- **Spending**: record non-essential purchases one at a time, with a date and a
+  category, and set a monthly target. This is separate from the cashflow plan
+  and does not change account balances.
 
 **Data entry** covers one account at a time, with account tabs along the bottom.
 The button in the top right says how long until the next entry and turns amber
