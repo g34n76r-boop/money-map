@@ -190,7 +190,7 @@
   {/if}
 {:else if setup}
   <div class="shell">
-    <header class="topbar"><strong class="brand"><Brand name="logo" /> money map</strong><span class="muted">Getting started</span><span class="push"><ThemeToggle /></span></header>
+    <header class="topbar"><strong class="brand"><Brand name="logo" /><span>money map</span></strong><span class="muted">Getting started</span><span class="push"><ThemeToggle /></span></header>
     <div class="neatline"></div>
     {@render banners()}
     <main><Setup {view} onChange={changed} onError={(e) => (error = e)} onDone={() => ((notice = ""), open("graphics"))} /></main>
@@ -205,7 +205,7 @@
 {:else}
   <div class="shell">
     <header class="topbar" class:busy={extras.length}>
-      <strong class="brand"><Brand name="logo" /> money map</strong>
+      <strong class="brand"><Brand name="logo" /><span>money map</span></strong>
       <nav aria-label="Main">
         {#each [["graphics", "Dashboard"], ["cashflow", "Cashflow"], ["schedule", "Schedule"], ["spending", "Spending"], ...extras] as [id, label]}
           <button class:active={tab === id} aria-current={tab === id ? "page" : undefined} onclick={() => open(id)}>{label}</button>
