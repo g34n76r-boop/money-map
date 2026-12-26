@@ -1,6 +1,6 @@
 # Security design
 
-money-map protects your financial data **at rest**: if someone gets the vault
+Money map protects your financial data **at rest**: if someone gets the vault
 file, a backup, or your disk, they cannot read it without the passphrase.
 
 ## What is in place

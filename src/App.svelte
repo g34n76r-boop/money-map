@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { api, when, errText, plural, today } from "./api.js";
   import { checkInStatus } from "./lib/finance.js";
+  import Brand from "./lib/Brand.svelte";
   import CashflowEditor from "./lib/CashflowEditor.svelte";
   import DataEntry from "./lib/DataEntry.svelte";
   import Graphics from "./lib/Graphics.svelte";
@@ -169,7 +170,7 @@
   {/if}
 {:else if setup}
   <div class="shell">
-    <header class="topbar"><strong class="brand">money-map</strong><span class="muted">Getting started</span></header>
+    <header class="topbar"><strong class="brand"><Brand name="logo" /> money map</strong><span class="muted">Getting started</span></header>
     <div class="neatline"></div>
     {@render banners()}
     <main><Setup {view} onChange={changed} onError={(e) => (error = e)} onDone={() => ((notice = ""), open("graphics"))} /></main>
@@ -184,7 +185,7 @@
 {:else}
   <div class="shell">
     <header class="topbar">
-      <strong class="brand">money-map</strong>
+      <strong class="brand"><Brand name="logo" /> money map</strong>
       <nav aria-label="Dashboard">
         {#each [["graphics", "Graphics"], ["cashflow", "Cashflow"], ["schedule", "Schedule"], ["spending", "Spending"]] as [id, label]}
           <button class:active={tab === id} aria-current={tab === id ? "page" : undefined} onclick={() => open(id)}>{label}</button>

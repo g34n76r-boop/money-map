@@ -1,4 +1,9 @@
-# money-map
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="public/banner-dark.svg">
+    <img src="public/banner-light.svg" alt="money map">
+  </picture>
+</h1>
 
 An offline personal finance tracker for Linux, Windows and macOS. Everything
 you enter is kept in **one encrypted file** that you can back up, archive and
@@ -103,6 +108,10 @@ cd src-tauri && cargo test   # data rules, encryption and saving
 | `tools/make-topo.mjs` | Draws the contour background (`npm run topo`) |
 
 ## Look
+
+The logo and banner each have a light and a dark version in `public/`, and the
+app follows the system setting. The app icon is one design for both:
+`npx tauri icon docs/app-icon.svg` rebuilds it.
 
 The style is inspired by printed walking maps. The symbols are original, and the
 background is an invented landscape drawn by a script, so no Ordnance Survey

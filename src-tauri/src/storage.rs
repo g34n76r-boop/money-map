@@ -38,7 +38,7 @@ impl std::fmt::Display for StorageError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::WrongPassphrase => write!(f, "Wrong passphrase, or the file is damaged"),
-            Self::NotAVault => write!(f, "This file is not a money-map vault"),
+            Self::NotAVault => write!(f, "This file is not a money map file"),
             Self::Io(e) => write!(f, "File error: {e}"),
             Self::Other(s) => write!(f, "{s}"),
         }
@@ -82,7 +82,7 @@ pub fn decrypt(bytes: &[u8], passphrase: &SecretString) -> Result<Vault, Storage
     let mut vault: Vault = serde_json::from_slice(&plain).map_err(|_| StorageError::NotAVault)?;
     if vault.format_version > FORMAT_VERSION {
         return Err(StorageError::Other(
-            "This vault was made by a newer version of money-map".into(),
+            "This vault was made by a newer version of money map".into(),
         ));
     }
     vault.upgrade();

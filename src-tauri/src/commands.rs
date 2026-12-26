@@ -161,8 +161,8 @@ pub fn pick_existing_vault(app: tauri::AppHandle, state: State<'_, AppState>) ->
     let picked = app
         .dialog()
         .file()
-        .set_title("Open a money-map vault")
-        .add_filter("money-map vault", &["age"])
+        .set_title("Open a money map file")
+        .add_filter("money map file", &["age"])
         .blocking_pick_file()?
         .into_path()
         .ok()?;
@@ -178,7 +178,7 @@ pub fn pick_new_vault(app: tauri::AppHandle, state: State<'_, AppState>) -> Res<
         .file()
         .set_title("Create a new vault")
         .set_file_name("money-map.age")
-        .add_filter("money-map vault", &["age"])
+        .add_filter("money map file", &["age"])
         .blocking_save_file()
     else {
         return Ok(None);
@@ -542,7 +542,7 @@ pub fn backup_vault(app: tauri::AppHandle, state: State<'_, AppState>) -> Res<Op
         .file()
         .set_title("Save an encrypted backup")
         .set_file_name(format!("money-map-backup-{}.age", ymd(now_secs())))
-        .add_filter("money-map vault", &["age"])
+        .add_filter("money map file", &["age"])
         .blocking_save_file()
     else {
         return Ok(None);

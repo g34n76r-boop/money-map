@@ -1,6 +1,7 @@
 <script>
   import { tick } from "svelte";
   import { api, errText } from "../api.js";
+  import Brand from "./Brand.svelte";
   import Strength from "./Strength.svelte";
   import Symbol from "./Symbol.svelte";
 
@@ -52,9 +53,9 @@
 
 <div class="page narrow">
   <section class="card">
-    <h1>Getting started</h1>
+    <h1 class="with-symbol"><Brand name="logo" /> Getting started</h1>
     <p class="lead">
-      money-map shows where your money comes from, where it goes and how your savings and investments are growing.
+      Money map shows where your money comes from, where it goes and how your savings and investments are growing.
       You draw the map once, then update it with a short check-in, usually once a month.
     </p>
     <ul class="features">

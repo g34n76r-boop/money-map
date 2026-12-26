@@ -1,6 +1,7 @@
 <script>
   import { onMount, tick } from "svelte";
   import { api, errText } from "../api.js";
+  import Brand from "./Brand.svelte";
   import Symbol from "./Symbol.svelte";
 
   let { onUnlocked, onGetStarted, notice = "" } = $props();
@@ -65,12 +66,7 @@
 
 <div class="title-page">
   <section class="cover">
-    <div class="cover-head">
-      <Symbol name="equities" size={44} />
-      <h1>money-map</h1>
-      <p>Find your way around your finances</p>
-    </div>
-    <div class="neatline"></div>
+    <h1><Brand name="banner" alt="money map: offline, encrypted, yours" /></h1>
     <div class="cover-body">
       {#if notice}<p class="note" role="status">{notice}</p>{/if}
       {#if chosen}
@@ -90,15 +86,15 @@
             <span>Continue Session<small>{last ? last.name : "No file opened on this computer yet"}</small></span>
           </button>
           <button class="signpost" onclick={loadFile}>
-            <span>Load from file<small>Open a money-map file or a backup</small></span>
+            <span>Load from file<small>Open a money map file or a backup</small></span>
           </button>
           <button class="signpost" class:primary={!last} onclick={onGetStarted}>
-            <span>Get Started<small>Set up a new money-map</small></span>
+            <span>Get Started<small>Set up a new money map</small></span>
           </button>
         </div>
         {#if error}<p class="error" role="alert">{error}</p>{/if}
       {/if}
     </div>
-    <p class="cover-foot"><Symbol name="lock" size={14} /> Offline and encrypted. Nothing leaves this computer.</p>
+    <p class="cover-foot"><Symbol name="lock" size={14} /> Nothing you enter leaves this computer.</p>
   </section>
 </div>
