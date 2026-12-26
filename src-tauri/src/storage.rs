@@ -79,12 +79,13 @@ pub fn decrypt(bytes: &[u8], passphrase: &SecretString) -> Result<Vault, Storage
         }
         other => StorageError::Other(format!("Could not decrypt: {other}")),
     })?);
-    let vault: Vault = serde_json::from_slice(&plain).map_err(|_| StorageError::NotAVault)?;
+    let mut vault: Vault = serde_json::from_slice(&plain).map_err(|_| StorageError::NotAVault)?;
     if vault.format_version > FORMAT_VERSION {
         return Err(StorageError::Other(
             "This vault was made by a newer version of money-map".into(),
         ));
     }
+    vault.upgrade();
     Ok(vault)
 }
 
@@ -314,7 +315,7 @@ mod tests {
             .unwrap();
         let text = String::from_utf8_lossy(&out.stdout);
         assert!(
-            text.contains("\"format_version\":1"),
+            text.contains("\"format_version\":2"),
             "age CLI output: {text}"
         );
     }

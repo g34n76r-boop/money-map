@@ -1,0 +1,102 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import * as f from "../src/lib/finance.js";
+import { layout, planTotals } from "../src/lib/sankey.js";
+
+const settings = (every = "monthly", day = 1, done = "2026-01-01") => ({
+  default_currency: "GBP", check_in_every: every, check_in_day: day, setup_completed_on: done,
+});
+const account = (id, more = {}) => ({
+  id, name: id, kind: "checking", currency: "GBP", opening_balance: 0, archived: false, tracked: true, added_on: "2026-01-01", ...more,
+});
+const entry = (account_id, date, value = 0, paid_in = 0, withdrawn = 0) => ({ account_id, date, value, paid_in, withdrawn });
+const vault = (more = {}) => ({ settings: settings(), accounts: [account("a")], categories: [], transactions: [], flows: [], entries: [], ...more });
+
+test("amounts parse like the backend", () => {
+  assert.equal(f.parseAmount("1,234.5"), 123450);
+  assert.equal(f.parseAmount("-.5"), -50);
+  assert.equal(f.parseAmount("19.99"), 1999);
+  for (const bad of ["", "-", ".", "1.234", "abc", "1e5", null]) assert.equal(f.parseAmount(bad), null);
+});
+
+test("next check-in", () => {
+  assert.equal(f.nextCheckIn(settings(), "2026-12-01"), "2027-01-01");
+  assert.equal(f.nextCheckIn(settings("monthly", 31), "2026-01-31"), "2026-02-28");
+  assert.equal(f.nextCheckIn(settings("quarterly", 5), "2026-01-05"), "2026-04-05");
+  // 26 December 2026 is a Saturday.
+  assert.equal(f.nextCheckIn(settings("weekly", 1), "2026-12-26"), "2026-12-28");
+  assert.equal(f.nextCheckIn(settings("weekly", 6), "2026-12-26"), "2027-01-02");
+});
+
+test("an account's due date follows its entries", () => {
+  const due = (...dates) => f.accountDue(vault({ entries: dates.map((d) => entry("a", d)) }), account("a"));
+  assert.equal(due(), "2026-01-01");
+  assert.equal(due("2026-01-01"), "2026-02-01");
+  assert.equal(due("2026-01-28"), "2026-03-01", "a first entry just before a check-in covers it");
+  assert.equal(due("2026-01-01", "2026-01-30"), "2026-03-01", "slightly early counts");
+  assert.equal(due("2026-01-01", "2026-01-15"), "2026-02-01", "mid-month extra does not");
+  assert.equal(due("2026-01-01", "2026-02-27"), "2026-03-01", "late counts for the one it was late for");
+});
+
+test("status goes from waiting to today to overdue", () => {
+  const v = vault({ accounts: [account("a"), account("b")], entries: [entry("a", "2026-01-01"), entry("b", "2026-01-01")] });
+  assert.deepEqual(f.checkInStatus(v, "2026-01-22"), { state: "waiting", days: 10, due: "2026-02-01", pending: [] });
+  assert.equal(f.checkInStatus(v, "2026-02-01").state, "today");
+  v.entries.push(entry("a", "2026-02-01"));
+  assert.deepEqual(f.checkInStatus(v, "2026-02-04"), { state: "overdue", days: 3, due: "2026-02-01", pending: ["b"] });
+  assert.equal(f.checkInStatus(vault({ accounts: [] }), "2026-01-01").state, "none");
+});
+
+test("withdrawals count as money back", () => {
+  const r = f.returns([entry("a", "2026-01-01", 100000, 100000), entry("a", "2026-02-01", 90000, 0, 20000)]);
+  assert.equal(r.gain, 10000);
+  assert.equal(r.pct, 10);
+  assert.equal(f.returns([entry("a", "2026-01-01", 500)]).pct, null);
+  assert.equal(f.returns([]), null);
+});
+
+test("diversification carries values forward and leaves out debts", () => {
+  const v = vault({
+    accounts: [account("a"), account("s", { kind: "equities" }), account("l", { kind: "loan" })],
+    entries: [entry("a", "2026-01-05", 100), entry("s", "2026-02-05", 300), entry("a", "2026-03-05", 50), entry("l", "2026-01-05", -999)],
+  });
+  const d = f.diversification(v, "2026-03-20");
+  assert.deepEqual(d.rows.map((r) => r.total), [100, 400, 350]);
+  assert.deepEqual(d.groups.map(([g]) => g), ["cash", "equities"]);
+});
+
+test("values from the first prototype still count", () => {
+  const v = vault({ accounts: [account("a", { opening_balance: 1000 })], transactions: [{ account_id: "a", date: "2026-01-02", amount: -300 }] });
+  assert.equal(f.valueAt(v, v.accounts[0]), 700);
+  v.entries.push(entry("a", "2026-02-01", 50));
+  assert.equal(f.valueAt(v, v.accounts[0]), 50);
+  assert.equal(f.valueAt(vault(), account("a")), null);
+});
+
+test("month plan and subscriptions", () => {
+  const item = (name, amount, day, more = {}) => ({ name, amount, day, frequency: "monthly", month: 0, subscription: false, ...more });
+  const items = [
+    item("Rent", -800, 31), item("Pay", 2000, 25), item("Music", -10, 3, { subscription: true }),
+    item("Cloud", -60, 9, { subscription: true, frequency: "annual", month: 4 }),
+  ];
+  assert.deepEqual(f.monthPlan(items, 2026, 2, 100).map((e) => [e.item.name, e.day, e.balance]), [["Music", 3, 90], ["Pay", 25, 2090], ["Rent", 28, 1290]]);
+  assert.equal(f.monthPlan(items, 2026, 4).length, 4);
+  assert.deepEqual(f.subscriptionCost(items), { monthly: 10, annual: 60, perYear: 180 });
+});
+
+test("sankey layout balances and stays in bounds", () => {
+  const flow = (id, kind, account_id, amount, category_id = null, to_account_id = null) => ({ id, kind, account_id, amount, category_id, to_account_id });
+  const v = vault({
+    accounts: [account("a"), account("b"), account("c")],
+    categories: [{ id: "pay", name: "Pay" }, { id: "rent", name: "Rent" }],
+    flows: [flow("1", "income", "a", 1000, "pay"), flow("2", "spending", "a", 400, "rent"), flow("3", "transfer", "a", 300, null, "b"), flow("4", "transfer", "b", 100, null, "c")],
+  });
+  const l = layout(v, 800);
+  const by = Object.fromEntries(l.nodes.map((n) => [n.id, n]));
+  assert.deepEqual([by.pay.col, by.a.col, by.b.col, by.c.col, by.rent.col], [0, 1, 2, 3, 3]);
+  for (const n of l.nodes) assert.ok(n.y >= 0 && n.y + n.h <= l.height && n.x >= 0 && n.x <= 800);
+  assert.equal(planTotals(v).left, 600);
+  assert.equal(layout(vault(), 800).links.length, 0);
+  v.flows[1].amount = 900;
+  assert.equal(planTotals(v).short[0].by, 200);
+});

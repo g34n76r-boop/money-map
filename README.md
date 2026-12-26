@@ -4,14 +4,37 @@ An offline personal finance tracker for Linux, Windows and macOS. Everything
 you enter is kept in **one encrypted file** that you can back up, archive and
 restore by copying it. Nothing is ever sent over the network.
 
-![Transactions view](docs/transactions.png)
+![Dashboard](docs/dashboard.png)
 
-## What it does (prototype)
+## What it does
 
-- Accounts (checking, savings, credit, cash, …) with opening balances and net worth per currency
-- Transactions entered by hand, with payee, memo, category and in/out amount
-- Categories (income and expense), monthly in/out/net summary and spending by category
-- Filter by account and month, search payee and memo
+**Getting Started** sets the app up in three steps:
+
+1. **Cashflow.** List accounts, income and spending, and a Sankey diagram builds
+   as you type. Choose which accounts to track and how often to enter data
+   (monthly is recommended).
+2. **Accounts.** Give each account a type (cash, savings, equities, metals,
+   crypto, ...) and choose what to record: a balance, or money invested and value.
+3. **Schedule.** Add the dates money arrives in and leaves the main accounts,
+   including monthly and annual subscriptions.
+
+**The dashboard** has three views:
+
+- **Graphics**: what you own by type over time, as stacked areas or columns,
+  plus net worth and the return on each investment
+- **Cashflow**: the Sankey diagram of your monthly plan
+- **Schedule**: one month of payments by day, and what subscriptions cost a year
+
+**Data entry** covers one account at a time, with account tabs along the bottom.
+The button in the top right says how long until the next entry and turns amber
+when one is overdue. For investments you enter money invested (this month, or
+the total so far), anything withdrawn, and the value now:
+
+    return = value now + withdrawn - invested
+    %      = return / invested
+
+Also:
+
 - Auto-save a few seconds after each change, `Ctrl+S` to save now, `Ctrl+L` to lock
 - Auto-lock after a configurable idle time (default 5 minutes)
 - Encrypted backups to any location; the last three versions are also kept beside the file
@@ -31,7 +54,12 @@ No bank imports, by design.
 - The first save of each session copies the previous file to `<name>.bak1`
   (older ones move to `.bak2` and `.bak3`).
 - **Backup** = the Backup… button (or copy the file yourself).
-  **Restore** = "Open a vault…" and choose the copy.
+  **Restore** = "Load from file" on the title page, and choose the copy.
+
+Files made by the first prototype (format 1) still open. Their transactions are
+kept in the file, but no screen shows them any more; balances carry over until
+the first data entry. Once saved, the file is format 2, which the first
+prototype refuses to open.
 
 There is no way to recover the data without the passphrase. A printable
 recovery key and an optional key file / YubiKey second factor are planned.
@@ -53,7 +81,8 @@ npm run tauri build     # make installers in src-tauri/target/release/bundle
 Tests:
 
 ```sh
-cd src-tauri && cargo test
+npm test                     # sums, dates and the Sankey layout
+cd src-tauri && cargo test   # data rules, encryption and saving
 ```
 
 ## Layout
@@ -66,3 +95,12 @@ cd src-tauri && cargo test
 | `src-tauri/src/lib.rs` | App setup, session state, auto-lock, save on close |
 | `src-tauri/capabilities/default.json` | What the UI is allowed to do |
 | `src/` | Svelte 5 UI |
+| `src/lib/finance.js`, `src/lib/sankey.js` | Returns, check-in dates, chart data and layout |
+| `tools/make-topo.mjs` | Draws the contour background (`npm run topo`) |
+
+## Look
+
+The style is inspired by printed walking maps. The symbols are original, and the
+background is an invented landscape drawn by a script, so no Ordnance Survey
+artwork or map data is used. The typeface is Source Sans 3 (SIL Open Font
+License, in `public/source-sans-3-license.txt`), bundled so the app stays offline.

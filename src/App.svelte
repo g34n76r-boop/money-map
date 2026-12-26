@@ -1,14 +1,23 @@
 <script>
   import { onMount } from "svelte";
-  import { api, when, errText } from "./api.js";
-  import Unlock from "./lib/Unlock.svelte";
-  import Accounts from "./lib/Accounts.svelte";
-  import Transactions from "./lib/Transactions.svelte";
-  import Categories from "./lib/Categories.svelte";
+  import { api, when, errText, plural, today } from "./api.js";
+  import { checkInStatus } from "./lib/finance.js";
+  import CashflowEditor from "./lib/CashflowEditor.svelte";
+  import DataEntry from "./lib/DataEntry.svelte";
+  import Graphics from "./lib/Graphics.svelte";
+  import Intro from "./lib/Intro.svelte";
+  import Sankey from "./lib/Sankey.svelte";
+  import ScheduleEditor from "./lib/ScheduleEditor.svelte";
   import Settings from "./lib/Settings.svelte";
+  import Setup from "./lib/Setup.svelte";
+  import Symbol from "./lib/Symbol.svelte";
+  import Title from "./lib/Title.svelte";
 
   let view = $state(null); // VaultView from the backend, or null when locked
-  let tab = $state("transactions");
+  let intro = $state(false); // Getting Started, before a file exists
+  let tab = $state("graphics");
+  let editingPlan = $state(false);
+  let now = $state(today());
   let notice = $state("");
   let error = $state("");
   let saving = $state(false);
@@ -18,11 +27,29 @@
 
   function unlocked(v) {
     view = v;
-    tab = v.data.accounts.length ? "transactions" : "accounts";
+    intro = false;
+    tab = "graphics";
     notice = v.saved_at_on_unlock
       ? `Unlocked ${v.file_name}. Last saved ${when(v.saved_at_on_unlock)}.`
       : `Created ${v.file_name}.`;
     error = "";
+  }
+
+  const setup = $derived(view && !view.data.settings.setup_completed_on);
+  const status = $derived(view ? checkInStatus(view.data, now) : null);
+  const entryNote = $derived.by(() => {
+    if (!status || status.state === "none") return "No accounts to update";
+    if (!view.data.entries.length) return "Ready for your first entry";
+    if (status.state === "overdue") return `Overdue by ${plural(status.days, "day")}`;
+    if (status.state === "today") return "Due today";
+    return `Next entry in ${plural(status.days, "day")}`;
+  });
+
+  function open(id) {
+    tab = id;
+    editingPlan = false;
+    notice = "";
+    window.scrollTo(0, 0);
   }
 
   // Every change comes back as the new view; save a few seconds later.
@@ -101,6 +128,9 @@
     };
     window.addEventListener("keydown", keys);
 
+    // Keep the countdown right if the app is left open past midnight.
+    const clock = setInterval(() => (now = today()), 60000);
+
     const unsubs = [
       api.onLocked(() => wipe("Locked after inactivity.")),
       api.onSaveFailed((msg) => (error = `Save failed: ${msg}`)),
@@ -108,53 +138,85 @@
     return () => {
       events.forEach((e) => window.removeEventListener(e, activity));
       window.removeEventListener("keydown", keys);
+      clearInterval(clock);
       unsubs.forEach((p) => p.then((f) => f()));
     };
   });
 </script>
 
+{#snippet banners()}
+  {#if error}<div class="banner error" role="alert">{error}<button class="link" onclick={() => (error = "")}>Dismiss</button></div>{/if}
+  {#if notice}<div class="banner" role="status">{notice}<button class="link" onclick={() => (notice = "")}>Dismiss</button></div>{/if}
+{/snippet}
+
+{#snippet statusbar()}
+  <footer class="statusbar">
+    <span class="file" title={view.path}><Symbol name="lock" size={14} /> {view.file_name}</span>
+    <span class="grow">{#if saving}Saving…{:else if view.dirty}Unsaved changes{:else}Saved {when(view.data.saved_at)}{/if}</span>
+    <button class="link" onclick={save} disabled={!view.dirty || saving} title="Ctrl+S">Save</button>
+    <button class="link" onclick={backup}>Backup…</button>
+    {#if !setup}<button class="link" onclick={() => open("settings")}>Settings</button>{/if}
+    <button class="link" onclick={lock} title="Ctrl+L">Lock</button>
+  </footer>
+{/snippet}
+
 {#if !view}
-  <Unlock onUnlocked={unlocked} {notice} />
+  {#if intro}
+    <Intro onCreated={unlocked} onBack={() => (intro = false)} />
+  {:else}
+    <Title onUnlocked={unlocked} onGetStarted={() => ((intro = true), (notice = ""))} {notice} />
+  {/if}
+{:else if setup}
+  <div class="shell">
+    <header class="topbar"><strong class="brand">money-map</strong><span class="muted">Getting started</span></header>
+    <div class="neatline"></div>
+    {@render banners()}
+    <main><Setup {view} onChange={changed} onError={(e) => (error = e)} onDone={() => ((notice = ""), open("graphics"))} /></main>
+    {@render statusbar()}
+  </div>
+{:else if tab === "entry"}
+  <div class="shell">
+    <div class="neatline"></div>
+    {@render banners()}
+    <DataEntry {view} onChange={changed} onError={(e) => (error = e)} onClose={() => open("graphics")} />
+  </div>
 {:else}
   <div class="shell">
-    <header>
-      <div class="brand">
-        <strong>money-map</strong>
-        <span class="file" title={view.path}>{view.file_name}</span>
-      </div>
-      <nav>
-        {#each [["transactions", "Transactions"], ["accounts", "Accounts"], ["categories", "Categories"], ["settings", "Settings"]] as [id, label]}
-          <button class:active={tab === id} onclick={() => (tab = id)}>{label}</button>
+    <header class="topbar">
+      <strong class="brand">money-map</strong>
+      <nav aria-label="Dashboard">
+        {#each [["graphics", "Graphics"], ["cashflow", "Cashflow"], ["schedule", "Schedule"]] as [id, label]}
+          <button class:active={tab === id} aria-current={tab === id ? "page" : undefined} onclick={() => open(id)}>{label}</button>
         {/each}
       </nav>
-      <div class="actions">
-        <span class="savestate">
-          {#if saving}Saving…{:else if view.dirty}Unsaved changes{:else}Saved {when(view.data.saved_at)}{/if}
-        </span>
-        <button onclick={save} disabled={!view.dirty || saving} title="Ctrl+S">Save</button>
-        <button onclick={backup}>Backup…</button>
-        <button class="primary" onclick={lock} title="Ctrl+L">Lock</button>
-      </div>
+      <button class="enter" class:overdue={status.state === "overdue"} disabled={status.state === "none"} onclick={() => open("entry")}>
+        <Symbol name="pencil" size={20} />
+        <span>Enter data<small>{entryNote}</small></span>
+      </button>
     </header>
-
-    {#if error}<div class="banner error" role="alert">{error}</div>{/if}
-    {#if notice}
-      <div class="banner">
-        {notice}
-        <button class="link" onclick={() => (notice = "")}>Dismiss</button>
-      </div>
-    {/if}
-
+    <div class="neatline"></div>
+    {@render banners()}
     <main>
-      {#if tab === "transactions"}
-        <Transactions {view} onChange={changed} onError={(e) => (error = e)} />
-      {:else if tab === "accounts"}
-        <Accounts {view} onChange={changed} onError={(e) => (error = e)} />
-      {:else if tab === "categories"}
-        <Categories {view} onChange={changed} onError={(e) => (error = e)} />
-      {:else}
-        <Settings {view} onChange={changed} onError={(e) => (error = e)} onNotice={(n) => (notice = n)} />
-      {/if}
+      <div class="page">
+        {#if tab === "graphics"}
+          <Graphics {view} />
+        {:else if tab === "cashflow"}
+          <div class="card-head">
+            <h1>Monthly cashflow plan</h1>
+            <button onclick={() => (editingPlan = !editingPlan)}>{editingPlan ? "Done" : "Edit plan"}</button>
+          </div>
+          {#if editingPlan}
+            <CashflowEditor {view} onChange={changed} onError={(e) => (error = e)} />
+          {:else}
+            <section class="card"><Sankey data={view.data} minHeight={440} /></section>
+          {/if}
+        {:else if tab === "schedule"}
+          <ScheduleEditor {view} onChange={changed} onError={(e) => (error = e)} />
+        {:else}
+          <Settings {view} onChange={changed} onError={(e) => (error = e)} onNotice={(n) => (notice = n)} />
+        {/if}
+      </div>
     </main>
+    {@render statusbar()}
   </div>
 {/if}

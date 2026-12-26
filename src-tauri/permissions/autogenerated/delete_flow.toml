@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-delete-flow"
+description = "Enables the delete_flow command without any pre-configured scope."
+commands.allow = ["delete_flow"]
+
+[[permission]]
+identifier = "deny-delete-flow"
+description = "Denies the delete_flow command without any pre-configured scope."
+commands.deny = ["delete_flow"]

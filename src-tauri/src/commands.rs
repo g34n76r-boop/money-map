@@ -9,7 +9,7 @@ use tauri::State;
 use tauri_plugin_dialog::DialogExt;
 use zeroize::Zeroizing;
 
-use crate::model::{self, Account, Category, Settings, Transaction, Vault};
+use crate::model::{self, Account, Entry, Flow, ScheduleItem, Settings, Vault};
 use crate::{now_secs, save_session, storage, AppState, Session};
 
 type Res<T> = Result<T, String>;
@@ -21,6 +21,7 @@ pub struct Status {
     unlocked: bool,
     /// The vault file that Unlock will open, if one is chosen.
     selected_path: Option<String>,
+    selected_name: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -102,14 +103,16 @@ fn write_recent(state: &AppState, path: &Path) {
 
 #[tauri::command(async)]
 pub fn app_status(state: State<'_, AppState>) -> Status {
+    let mut selected = state.selected.lock().unwrap();
+    // Backing out of Getting Started leaves a file that was never created:
+    // go back to the last real one.
+    if !selected.as_ref().is_some_and(|p| p.exists()) {
+        *selected = state.config_file.as_deref().and_then(read_recent);
+    }
     Status {
         unlocked: state.session.lock().unwrap().is_some(),
-        selected_path: state
-            .selected
-            .lock()
-            .unwrap()
-            .as_ref()
-            .map(|p| p.display().to_string()),
+        selected_path: selected.as_ref().map(|p| p.display().to_string()),
+        selected_name: selected.as_deref().map(file_name),
     }
 }
 
@@ -301,27 +304,28 @@ pub struct AccountInput {
     id: String,
     name: String,
     kind: String,
-    currency: String,
-    opening_balance: String,
-    #[serde(default)]
     archived: bool,
+    tracked: bool,
+    track_returns: bool,
+    main: bool,
+    /// Used only for a new account.
+    added_on: String,
 }
 
 #[tauri::command(async)]
 pub fn upsert_account(state: State<'_, AppState>, account: AccountInput) -> Res<serde_json::Value> {
-    let opening = if account.opening_balance.trim().is_empty() {
-        0
-    } else {
-        model::parse_amount(&account.opening_balance)?
-    };
     mutate(&state, |v| {
         v.upsert_account(Account {
             id: account.id,
             name: account.name,
             kind: account.kind,
-            currency: account.currency,
-            opening_balance: opening,
+            currency: String::new(),
+            opening_balance: 0,
             archived: account.archived,
+            tracked: account.tracked,
+            track_returns: account.track_returns,
+            main: account.main,
+            added_on: account.added_on,
         })
     })
 }
@@ -331,73 +335,124 @@ pub fn delete_account(state: State<'_, AppState>, id: String) -> Res<serde_json:
     mutate(&state, |v| v.delete_account(&id))
 }
 
+#[tauri::command(async)]
+pub fn reorder_accounts(state: State<'_, AppState>, ids: Vec<String>) -> Res<serde_json::Value> {
+    mutate(&state, |v| v.reorder_accounts(&ids))
+}
+
 #[derive(Deserialize)]
-pub struct CategoryInput {
+pub struct FlowInput {
     #[serde(default)]
     id: String,
-    name: String,
     kind: String,
+    account_id: String,
+    to_account_id: Option<String>,
+    /// Income source or spending heading.
+    #[serde(default)]
+    name: String,
+    amount: String,
 }
 
 #[tauri::command(async)]
-pub fn upsert_category(
-    state: State<'_, AppState>,
-    category: CategoryInput,
-) -> Res<serde_json::Value> {
+pub fn upsert_flow(state: State<'_, AppState>, flow: FlowInput) -> Res<serde_json::Value> {
+    let amount = model::parse_amount(&flow.amount)?;
     mutate(&state, |v| {
-        v.upsert_category(Category {
-            id: category.id,
-            name: category.name,
-            kind: category.kind,
-        })
+        v.upsert_flow(
+            Flow {
+                id: flow.id,
+                kind: flow.kind,
+                account_id: flow.account_id,
+                category_id: None,
+                to_account_id: flow.to_account_id,
+                amount,
+            },
+            &flow.name,
+        )
     })
 }
 
 #[tauri::command(async)]
-pub fn delete_category(state: State<'_, AppState>, id: String) -> Res<serde_json::Value> {
+pub fn delete_flow(state: State<'_, AppState>, id: String) -> Res<serde_json::Value> {
     mutate(&state, |v| {
-        v.delete_category(&id);
+        v.delete_flow(&id);
         Ok(())
     })
 }
 
 #[derive(Deserialize)]
-pub struct TransactionInput {
+pub struct ScheduleInput {
     #[serde(default)]
     id: String,
     account_id: String,
-    date: String,
-    #[serde(default)]
-    payee: String,
-    #[serde(default)]
-    memo: String,
+    name: String,
+    /// Signed: negative leaves the account.
     amount: String,
-    category_id: Option<String>,
+    frequency: String,
+    day: u32,
+    month: u32,
+    subscription: bool,
 }
 
 #[tauri::command(async)]
-pub fn upsert_transaction(
+pub fn upsert_schedule_item(
     state: State<'_, AppState>,
-    transaction: TransactionInput,
+    item: ScheduleInput,
 ) -> Res<serde_json::Value> {
-    let amount = model::parse_amount(&transaction.amount)?;
+    let amount = model::parse_amount(&item.amount)?;
     mutate(&state, |v| {
-        v.upsert_transaction(Transaction {
-            id: transaction.id,
-            account_id: transaction.account_id,
-            date: transaction.date,
-            payee: transaction.payee,
-            memo: transaction.memo,
+        v.upsert_schedule_item(ScheduleItem {
+            id: item.id,
+            account_id: item.account_id,
+            name: item.name,
             amount,
-            category_id: transaction.category_id,
+            frequency: item.frequency,
+            day: item.day,
+            month: item.month,
+            subscription: item.subscription,
         })
     })
 }
 
 #[tauri::command(async)]
-pub fn delete_transaction(state: State<'_, AppState>, id: String) -> Res<serde_json::Value> {
+pub fn delete_schedule_item(state: State<'_, AppState>, id: String) -> Res<serde_json::Value> {
     mutate(&state, |v| {
-        v.delete_transaction(&id);
+        v.delete_schedule_item(&id);
+        Ok(())
+    })
+}
+
+#[derive(Deserialize)]
+pub struct EntryInput {
+    #[serde(default)]
+    id: String,
+    account_id: String,
+    date: String,
+    value: String,
+    paid_in: String,
+    withdrawn: String,
+}
+
+#[tauri::command(async)]
+pub fn upsert_entry(state: State<'_, AppState>, entry: EntryInput) -> Res<serde_json::Value> {
+    let value = model::parse_amount(&entry.value)?;
+    let paid_in = model::parse_amount(&entry.paid_in)?;
+    let withdrawn = model::parse_amount(&entry.withdrawn)?;
+    mutate(&state, |v| {
+        v.upsert_entry(Entry {
+            id: entry.id,
+            account_id: entry.account_id,
+            date: entry.date,
+            value,
+            paid_in,
+            withdrawn,
+        })
+    })
+}
+
+#[tauri::command(async)]
+pub fn delete_entry(state: State<'_, AppState>, id: String) -> Res<serde_json::Value> {
+    mutate(&state, |v| {
+        v.delete_entry(&id);
         Ok(())
     })
 }

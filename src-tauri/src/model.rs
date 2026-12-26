@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use zeroize::{Zeroize, ZeroizeOnDrop};
 
 /// Version of the JSON layout inside the age file. Bump on breaking changes.
-pub const FORMAT_VERSION: u32 = 1;
+pub const FORMAT_VERSION: u32 = 2;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Zeroize, ZeroizeOnDrop, PartialEq)]
 pub struct Vault {
@@ -21,7 +21,18 @@ pub struct Vault {
     pub settings: Settings,
     pub accounts: Vec<Account>,
     pub categories: Vec<Category>,
+    /// Written by format 1. No screen edits these any more, but they are kept
+    /// so that upgrading never loses data.
     pub transactions: Vec<Transaction>,
+    /// The planned monthly cashflow, drawn as the Sankey diagram.
+    #[serde(default)]
+    pub flows: Vec<Flow>,
+    /// Dated payments in and out of the main accounts.
+    #[serde(default)]
+    pub schedule: Vec<ScheduleItem>,
+    /// Figures recorded at each check-in.
+    #[serde(default)]
+    pub entries: Vec<Entry>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Zeroize, ZeroizeOnDrop, PartialEq)]
@@ -30,13 +41,36 @@ pub struct Settings {
     pub auto_lock_minutes: u32,
     /// ISO 4217 code used when a new account doesn't name one.
     pub default_currency: String,
+    /// How often to enter data: weekly, monthly or quarterly.
+    #[serde(default = "default_check_in_every")]
+    pub check_in_every: String,
+    /// Weekly: 1 (Monday) to 7. Otherwise the day of the month, 1 to 31; in
+    /// shorter months the last day is used.
+    #[serde(default = "default_check_in_day")]
+    pub check_in_day: u32,
+    /// YYYY-MM-DD when Getting Started was finished; empty until then.
+    #[serde(default)]
+    pub setup_completed_on: String,
+}
+
+fn default_check_in_every() -> String {
+    "monthly".into()
+}
+fn default_check_in_day() -> u32 {
+    1
+}
+fn yes() -> bool {
+    true
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Self {
             auto_lock_minutes: 5,
-            default_currency: "USD".into(),
+            default_currency: "GBP".into(),
+            check_in_every: default_check_in_every(),
+            check_in_day: default_check_in_day(),
+            setup_completed_on: String::new(),
         }
     }
 }
@@ -45,12 +79,24 @@ impl Default for Settings {
 pub struct Account {
     pub id: String,
     pub name: String,
-    /// checking, savings, credit, cash, investment, loan or other.
+    /// One of ACCOUNT_KINDS.
     pub kind: String,
     pub currency: String,
     /// Balance before the first recorded transaction, in minor units.
     pub opening_balance: i64,
     pub archived: bool,
+    /// Whether figures are recorded for this account at each check-in.
+    #[serde(default = "yes")]
+    pub tracked: bool,
+    /// Record money invested as well as value, to work out the return.
+    #[serde(default)]
+    pub track_returns: bool,
+    /// Has a schedule of payments in and out.
+    #[serde(default)]
+    pub main: bool,
+    /// YYYY-MM-DD, or empty for accounts made by format 1.
+    #[serde(default)]
+    pub added_on: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Zeroize, ZeroizeOnDrop, PartialEq)]
@@ -74,16 +120,69 @@ pub struct Transaction {
     pub category_id: Option<String>,
 }
 
+/// A planned monthly movement of money.
+#[derive(Debug, Clone, Serialize, Deserialize, Zeroize, ZeroizeOnDrop, PartialEq)]
+pub struct Flow {
+    pub id: String,
+    /// income (category to account), spending (account to category) or
+    /// transfer (account to account).
+    pub kind: String,
+    pub account_id: String,
+    /// The income source or spending heading. None for transfers.
+    pub category_id: Option<String>,
+    /// Where a transfer goes. None otherwise.
+    pub to_account_id: Option<String>,
+    /// Minor units per month, always positive.
+    pub amount: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Zeroize, ZeroizeOnDrop, PartialEq)]
+pub struct ScheduleItem {
+    pub id: String,
+    pub account_id: String,
+    pub name: String,
+    /// Signed minor units: negative leaves the account, positive arrives.
+    pub amount: i64,
+    /// monthly or annual.
+    pub frequency: String,
+    /// Day of the month, 1 to 31.
+    pub day: u32,
+    /// 1 to 12 for annual items, 0 for monthly ones.
+    pub month: u32,
+    pub subscription: bool,
+}
+
+/// One account's figures at one check-in.
+#[derive(Debug, Clone, Serialize, Deserialize, Zeroize, ZeroizeOnDrop, PartialEq)]
+pub struct Entry {
+    pub id: String,
+    pub account_id: String,
+    /// YYYY-MM-DD.
+    pub date: String,
+    /// Total value on that date in minor units. Negative for money owed.
+    pub value: i64,
+    /// Put in and taken out since the previous entry. Never negative, and
+    /// zero for accounts that don't track returns.
+    pub paid_in: i64,
+    pub withdrawn: i64,
+}
+
 pub const ACCOUNT_KINDS: &[&str] = &[
     "checking",
-    "savings",
-    "credit",
     "cash",
+    "savings",
+    "equities",
     "investment",
-    "loan",
+    "pension",
+    "bonds",
+    "metals",
+    "crypto",
+    "property",
     "other",
+    "credit",
+    "loan",
 ];
-pub const CATEGORY_KINDS: &[&str] = &["income", "expense"];
+pub const FLOW_KINDS: &[&str] = &["income", "spending", "transfer"];
 
 impl Vault {
     pub fn new(now: u64) -> Self {
@@ -110,83 +209,228 @@ impl Vault {
                 cat("Other", "expense"),
             ],
             transactions: Vec::new(),
+            flows: Vec::new(),
+            schedule: Vec::new(),
+            entries: Vec::new(),
         }
     }
 
+    /// Bring a vault read from an older file up to the current format. The
+    /// new fields have already been filled with defaults by serde.
+    pub fn upgrade(&mut self) {
+        self.format_version = FORMAT_VERSION;
+    }
+
+    fn has_account(&self, id: &str) -> bool {
+        self.accounts.iter().any(|a| a.id == id)
+    }
+
+    /// Currency, opening balance and the date added are not the caller's to
+    /// change: they are kept for an existing account and set for a new one.
     pub fn upsert_account(&mut self, mut a: Account) -> Result<(), String> {
-        a.name = clean_text(&a.name, 80, "Account name")?;
-        if a.name.is_empty() {
-            return Err("Account name is required".into());
-        }
+        a.name = required_text(&a.name, 80, "Account name")?;
         if !ACCOUNT_KINDS.contains(&a.kind.as_str()) {
             return Err("Unknown account type".into());
         }
-        a.currency = clean_currency(&a.currency)?;
+        if let Some(old) = self.accounts.iter().find(|x| x.id == a.id) {
+            a.currency = old.currency.clone();
+            a.opening_balance = old.opening_balance;
+            a.added_on = old.added_on.clone();
+        } else {
+            a.currency = self.settings.default_currency.clone();
+            a.opening_balance = 0;
+            if !valid_date(&a.added_on) {
+                return Err("Date must be YYYY-MM-DD".into());
+            }
+        }
         upsert(&mut self.accounts, a, |x| &x.id);
         Ok(())
     }
 
+    /// Delete an account with its planned flows and schedule. Refused once it
+    /// has recorded history, which archiving keeps.
     pub fn delete_account(&mut self, id: &str) -> Result<(), String> {
-        if self.transactions.iter().any(|t| t.account_id == id) {
-            return Err(
-                "This account has transactions. Delete them first, or archive the account.".into(),
-            );
+        if self.entries.iter().any(|e| e.account_id == id)
+            || self.transactions.iter().any(|t| t.account_id == id)
+        {
+            return Err("This account has recorded history. Archive it instead.".into());
         }
+        self.flows
+            .retain(|f| f.account_id != id && f.to_account_id.as_deref() != Some(id));
+        self.schedule.retain(|s| s.account_id != id);
         self.accounts.retain(|a| a.id != id);
         Ok(())
     }
 
-    pub fn upsert_category(&mut self, mut c: Category) -> Result<(), String> {
-        c.name = clean_text(&c.name, 60, "Category name")?;
-        if c.name.is_empty() {
-            return Err("Category name is required".into());
+    /// Put the accounts in the order of `ids`, which must name each of them
+    /// exactly once.
+    pub fn reorder_accounts(&mut self, ids: &[String]) -> Result<(), String> {
+        let mut sorted: Vec<&String> = ids.iter().collect();
+        sorted.sort();
+        sorted.dedup();
+        if sorted.len() != self.accounts.len() || !ids.iter().all(|i| self.has_account(i)) {
+            return Err("The account list has changed. Try again.".into());
         }
-        if !CATEGORY_KINDS.contains(&c.kind.as_str()) {
-            return Err("Category type must be income or expense".into());
-        }
-        upsert(&mut self.categories, c, |x| &x.id);
+        self.accounts
+            .sort_by_key(|a| ids.iter().position(|i| *i == a.id));
         Ok(())
     }
 
-    /// Removes a category; its transactions become uncategorised.
-    pub fn delete_category(&mut self, id: &str) {
-        self.categories.retain(|c| c.id != id);
-        for t in &mut self.transactions {
-            if t.category_id.as_deref() == Some(id) {
-                t.category_id = None;
-            }
+    /// `name` is the income source or spending heading; it is ignored for
+    /// transfers. A heading that doesn't exist yet is created.
+    pub fn upsert_flow(&mut self, mut f: Flow, name: &str) -> Result<(), String> {
+        if !FLOW_KINDS.contains(&f.kind.as_str()) {
+            return Err("Unknown kind of flow".into());
         }
-    }
-
-    pub fn upsert_transaction(&mut self, mut t: Transaction) -> Result<(), String> {
-        if !self.accounts.iter().any(|a| a.id == t.account_id) {
+        if !self.has_account(&f.account_id) {
             return Err("Choose an account".into());
         }
-        if let Some(cid) = &t.category_id {
-            if cid.is_empty() {
-                t.category_id = None;
-            } else if !self.categories.iter().any(|c| &c.id == cid) {
-                return Err("Unknown category".into());
+        if f.amount <= 0 {
+            return Err("Enter a monthly amount above zero".into());
+        }
+        if f.kind == "transfer" {
+            f.category_id = None;
+            let to = f.to_account_id.clone().unwrap_or_default();
+            if !self.has_account(&to) {
+                return Err("Choose where the money goes".into());
             }
+            if self.reaches(&to, &f.account_id, &f.id) {
+                return Err(
+                    "That would send money round in a circle. Enter only the net amount, in one direction."
+                        .into(),
+                );
+            }
+        } else {
+            f.to_account_id = None;
+            let name = required_text(name, 60, "Name")?;
+            let kind = if f.kind == "income" {
+                "income"
+            } else {
+                "expense"
+            };
+            let found = self
+                .categories
+                .iter()
+                .find(|c| c.kind == kind && c.name.to_lowercase() == name.to_lowercase())
+                .map(|c| c.id.clone());
+            f.category_id = Some(found.unwrap_or_else(|| {
+                let id = new_id();
+                self.categories.push(Category {
+                    id: id.clone(),
+                    name,
+                    kind: kind.into(),
+                });
+                id
+            }));
         }
-        if !valid_date(&t.date) {
-            return Err("Date must be YYYY-MM-DD".into());
-        }
-        t.payee = clean_text(&t.payee, 120, "Payee")?;
-        t.memo = clean_text(&t.memo, 500, "Memo")?;
-        upsert(&mut self.transactions, t, |x| &x.id);
+        upsert(&mut self.flows, f, |x| &x.id);
         Ok(())
     }
 
-    pub fn delete_transaction(&mut self, id: &str) {
-        self.transactions.retain(|t| t.id != id);
+    /// Whether transfers other than `skip` lead from one account to another.
+    fn reaches(&self, from: &str, to: &str, skip: &str) -> bool {
+        let mut seen: Vec<&str> = Vec::new();
+        let mut queue = vec![from];
+        while let Some(at) = queue.pop() {
+            if at == to {
+                return true;
+            }
+            if seen.contains(&at) {
+                continue;
+            }
+            seen.push(at);
+            queue.extend(
+                self.flows
+                    .iter()
+                    .filter(|f| f.account_id == at && (skip.is_empty() || f.id != skip))
+                    .filter_map(|f| f.to_account_id.as_deref()),
+            );
+        }
+        false
     }
 
+    pub fn delete_flow(&mut self, id: &str) {
+        self.flows.retain(|f| f.id != id);
+    }
+
+    pub fn upsert_schedule_item(&mut self, mut s: ScheduleItem) -> Result<(), String> {
+        if !self.has_account(&s.account_id) {
+            return Err("Choose an account".into());
+        }
+        s.name = required_text(&s.name, 80, "Name")?;
+        if s.amount == 0 {
+            return Err("Enter an amount above zero".into());
+        }
+        if !(1..=31).contains(&s.day) {
+            return Err("Day must be between 1 and 31".into());
+        }
+        match s.frequency.as_str() {
+            "monthly" => s.month = 0,
+            "annual" if (1..=12).contains(&s.month) => {}
+            "annual" => return Err("Choose the month it is paid".into()),
+            _ => return Err("Choose monthly or annual".into()),
+        }
+        upsert(&mut self.schedule, s, |x| &x.id);
+        Ok(())
+    }
+
+    pub fn delete_schedule_item(&mut self, id: &str) {
+        self.schedule.retain(|s| s.id != id);
+    }
+
+    /// Record a check-in. A second one for the same account and date replaces
+    /// the first.
+    pub fn upsert_entry(&mut self, mut e: Entry) -> Result<(), String> {
+        let Some(account) = self.accounts.iter().find(|a| a.id == e.account_id) else {
+            return Err("Choose an account".into());
+        };
+        if !valid_date(&e.date) {
+            return Err("Date must be YYYY-MM-DD".into());
+        }
+        if e.paid_in < 0 || e.withdrawn < 0 {
+            return Err(
+                "Money put in and taken out can't be negative. If you took money out, enter it as withdrawn."
+                    .into(),
+            );
+        }
+        if !account.track_returns {
+            e.paid_in = 0;
+            e.withdrawn = 0;
+        }
+        self.entries
+            .retain(|x| x.id == e.id || x.account_id != e.account_id || x.date != e.date);
+        upsert(&mut self.entries, e, |x| &x.id);
+        self.entries.sort_by(|a, b| a.date.cmp(&b.date));
+        Ok(())
+    }
+
+    pub fn delete_entry(&mut self, id: &str) {
+        self.entries.retain(|e| e.id != id);
+    }
+
+    /// Changing the currency relabels accounts that used the old one. It does
+    /// not convert amounts.
     pub fn update_settings(&mut self, mut s: Settings) -> Result<(), String> {
         if !(1..=120).contains(&s.auto_lock_minutes) {
             return Err("Auto-lock must be between 1 and 120 minutes".into());
         }
         s.default_currency = clean_currency(&s.default_currency)?;
+        let last_day = match s.check_in_every.as_str() {
+            "weekly" => 7,
+            "monthly" | "quarterly" => 31,
+            _ => return Err("Choose weekly, monthly or quarterly".into()),
+        };
+        if !(1..=last_day).contains(&s.check_in_day) {
+            return Err("Choose a valid day for entering data".into());
+        }
+        if !s.setup_completed_on.is_empty() && !valid_date(&s.setup_completed_on) {
+            return Err("Date must be YYYY-MM-DD".into());
+        }
+        for a in &mut self.accounts {
+            if a.currency == self.settings.default_currency {
+                a.currency = s.default_currency.clone();
+            }
+        }
         self.settings = s;
         Ok(())
     }
@@ -215,7 +459,7 @@ trait IdMut {
 macro_rules! impl_id {
     ($($t:ty),*) => {$(impl IdMut for $t { fn set_id(&mut self, id: String) { self.id = id; } })*};
 }
-impl_id!(Account, Category, Transaction);
+impl_id!(Account, Flow, ScheduleItem, Entry);
 
 pub fn new_id() -> String {
     uuid::Uuid::new_v4().to_string()
@@ -233,12 +477,20 @@ fn clean_text(s: &str, max: usize, field: &str) -> Result<String, String> {
     Ok(t)
 }
 
+fn required_text(s: &str, max: usize, field: &str) -> Result<String, String> {
+    let t = clean_text(s, max, field)?;
+    if t.is_empty() {
+        return Err(format!("{field} is required"));
+    }
+    Ok(t)
+}
+
 fn clean_currency(s: &str) -> Result<String, String> {
     let c = s.trim().to_ascii_uppercase();
     if c.len() == 3 && c.chars().all(|ch| ch.is_ascii_uppercase()) {
         Ok(c)
     } else {
-        Err("Currency must be a 3-letter code such as USD".into())
+        Err("Currency must be a 3-letter code such as GBP".into())
     }
 }
 
@@ -325,38 +577,169 @@ mod tests {
         assert!(!valid_date("2024-1-01"));
     }
 
-    #[test]
-    fn upserts_and_deletes() {
-        let mut v = Vault::new(1);
-        let acct = Account {
+    fn account(name: &str) -> Account {
+        Account {
             id: String::new(),
-            name: " Main ".into(),
+            name: name.into(),
             kind: "checking".into(),
-            currency: "eur".into(),
-            opening_balance: 1000,
+            currency: String::new(),
+            opening_balance: 0,
             archived: false,
-        };
-        v.upsert_account(acct).unwrap();
-        let aid = v.accounts[0].id.clone();
-        assert_eq!(v.accounts[0].name, "Main");
-        assert_eq!(v.accounts[0].currency, "EUR");
-        let cid = v.categories[0].id.clone();
-        v.upsert_transaction(Transaction {
+            tracked: true,
+            track_returns: false,
+            main: true,
+            added_on: "2026-01-01".into(),
+        }
+    }
+
+    fn vault_with(names: &[&str]) -> (Vault, Vec<String>) {
+        let mut v = Vault::new(1);
+        for n in names {
+            v.upsert_account(account(n)).unwrap();
+        }
+        let ids = v.accounts.iter().map(|a| a.id.clone()).collect();
+        (v, ids)
+    }
+
+    fn transfer(from: &str, to: &str) -> Flow {
+        Flow {
             id: String::new(),
-            account_id: aid.clone(),
-            date: "2026-01-02".into(),
-            payee: "Shop".into(),
-            memo: String::new(),
-            amount: -500,
-            category_id: Some(cid.clone()),
-        })
-        .unwrap();
-        assert!(v.delete_account(&aid).is_err());
-        v.delete_category(&cid);
-        assert_eq!(v.transactions[0].category_id, None);
-        let tid = v.transactions[0].id.clone();
-        v.delete_transaction(&tid);
-        v.delete_account(&aid).unwrap();
-        assert!(v.accounts.is_empty());
+            kind: "transfer".into(),
+            account_id: from.into(),
+            category_id: None,
+            to_account_id: Some(to.into()),
+            amount: 100,
+        }
+    }
+
+    fn entry(account: &str, date: &str, value: i64, paid_in: i64) -> Entry {
+        Entry {
+            id: String::new(),
+            account_id: account.into(),
+            date: date.into(),
+            value,
+            paid_in,
+            withdrawn: 0,
+        }
+    }
+
+    #[test]
+    fn accounts_keep_history_and_fixed_fields() {
+        let (mut v, ids) = vault_with(&[" Main ", "Shares"]);
+        assert_eq!(v.accounts[0].name, "Main");
+        assert_eq!(v.accounts[0].currency, "GBP");
+        v.accounts[0].opening_balance = 1000;
+        let mut a = v.accounts[0].clone();
+        a.opening_balance = 5;
+        a.currency = "XXX".into();
+        v.upsert_account(a).unwrap();
+        assert_eq!(v.accounts[0].opening_balance, 1000);
+        assert_eq!(v.accounts[0].currency, "GBP");
+
+        v.upsert_flow(transfer(&ids[0], &ids[1]), "").unwrap();
+        v.upsert_entry(entry(&ids[0], "2026-01-02", 5, 0)).unwrap();
+        assert!(v.delete_account(&ids[0]).is_err());
+        v.delete_account(&ids[1]).unwrap();
+        assert!(v.flows.is_empty());
+    }
+
+    #[test]
+    fn flows_reuse_headings_and_refuse_circles() {
+        let (mut v, ids) = vault_with(&["A", "B", "C"]);
+        let before = v.categories.len();
+        let mut f = transfer(&ids[0], "");
+        f.kind = "income".into();
+        v.upsert_flow(f.clone(), "salary").unwrap();
+        assert_eq!(v.categories.len(), before);
+        f.kind = "spending".into();
+        v.upsert_flow(f, "Dog").unwrap();
+        assert_eq!(v.categories.len(), before + 1);
+
+        v.upsert_flow(transfer(&ids[0], &ids[1]), "").unwrap();
+        v.upsert_flow(transfer(&ids[1], &ids[2]), "").unwrap();
+        assert!(v.upsert_flow(transfer(&ids[2], &ids[0]), "").is_err());
+        assert!(v.upsert_flow(transfer(&ids[0], &ids[0]), "").is_err());
+        // Reversing an existing transfer is fine: it replaces itself.
+        let mut back = transfer(&ids[2], &ids[1]);
+        back.id = v.flows.last().unwrap().id.clone();
+        v.upsert_flow(back, "").unwrap();
+    }
+
+    #[test]
+    fn schedule_rules() {
+        let (mut v, ids) = vault_with(&["A"]);
+        let item = |frequency: &str, day, month| ScheduleItem {
+            id: String::new(),
+            account_id: ids[0].clone(),
+            name: "Music".into(),
+            amount: -999,
+            frequency: frequency.into(),
+            day,
+            month,
+            subscription: true,
+        };
+        v.upsert_schedule_item(item("monthly", 31, 4)).unwrap();
+        assert_eq!(v.schedule[0].month, 0);
+        v.upsert_schedule_item(item("annual", 1, 4)).unwrap();
+        assert!(v.upsert_schedule_item(item("annual", 1, 0)).is_err());
+        assert!(v.upsert_schedule_item(item("monthly", 32, 0)).is_err());
+        assert!(v.upsert_schedule_item(item("daily", 1, 0)).is_err());
+    }
+
+    #[test]
+    fn entries_replace_same_day_and_stay_sorted() {
+        let (mut v, ids) = vault_with(&["A"]);
+        v.accounts[0].track_returns = true;
+        v.upsert_entry(entry(&ids[0], "2026-02-01", 200, 50))
+            .unwrap();
+        v.upsert_entry(entry(&ids[0], "2026-01-01", 100, 100))
+            .unwrap();
+        v.upsert_entry(entry(&ids[0], "2026-02-01", 250, 60))
+            .unwrap();
+        let got: Vec<_> = v.entries.iter().map(|e| (e.value, e.paid_in)).collect();
+        assert_eq!(got, [(100, 100), (250, 60)]);
+        assert!(v.upsert_entry(entry(&ids[0], "2026-03-01", 1, -1)).is_err());
+        v.accounts[0].track_returns = false;
+        v.upsert_entry(entry(&ids[0], "2026-03-01", 1, 9)).unwrap();
+        assert_eq!(v.entries[2].paid_in, 0);
+    }
+
+    #[test]
+    fn reorder_needs_every_account_once() {
+        let (mut v, ids) = vault_with(&["A", "B"]);
+        let (a, b) = (ids[0].clone(), ids[1].clone());
+        assert!(v.reorder_accounts(&[a.clone()]).is_err());
+        assert!(v.reorder_accounts(&[a.clone(), a.clone()]).is_err());
+        v.reorder_accounts(&[b, a]).unwrap();
+        assert_eq!(v.accounts[0].name, "B");
+    }
+
+    #[test]
+    fn settings_rules() {
+        let (mut v, _) = vault_with(&["A"]);
+        let mut s = v.settings.clone();
+        s.default_currency = "eur".into();
+        v.update_settings(s.clone()).unwrap();
+        assert_eq!(v.accounts[0].currency, "EUR");
+        s.check_in_every = "weekly".into();
+        s.check_in_day = 8;
+        assert!(v.update_settings(s).is_err());
+    }
+
+    /// A file written by the first prototype still opens, with nothing lost.
+    #[test]
+    fn reads_format_1() {
+        let json = r#"{"format_version":1,"created_at":1,"saved_at":2,
+          "settings":{"auto_lock_minutes":9,"default_currency":"USD"},
+          "accounts":[{"id":"a","name":"Main","kind":"checking","currency":"USD","opening_balance":100,"archived":false}],
+          "categories":[],
+          "transactions":[{"id":"t","account_id":"a","date":"2026-01-02","payee":"Shop","memo":"","amount":-5,"category_id":null}]}"#;
+        let mut v: Vault = serde_json::from_str(json).unwrap();
+        v.upgrade();
+        assert_eq!(v.format_version, FORMAT_VERSION);
+        assert_eq!(v.transactions.len(), 1);
+        assert_eq!(v.settings.check_in_every, "monthly");
+        assert!(v.settings.setup_completed_on.is_empty());
+        assert!(v.accounts[0].tracked);
     }
 }

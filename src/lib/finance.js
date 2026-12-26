@@ -1,0 +1,206 @@
+// The sums and dates behind the screens. Pure functions with no UI, tested in
+// tests/finance.test.js. Money is in whole minor units (pence); dates are
+// YYYY-MM-DD strings.
+
+/** Everything the app knows about each kind of account. */
+export const KINDS = {
+  checking: { label: "Current account", group: "cash", main: true },
+  cash: { label: "Cash", group: "cash" },
+  savings: { label: "Savings", group: "savings" },
+  equities: { label: "Equities", group: "equities", returns: true },
+  investment: { label: "Mixed fund", group: "funds", returns: true },
+  pension: { label: "Pension", group: "funds", returns: true },
+  bonds: { label: "Bonds", group: "bonds", returns: true },
+  metals: { label: "Metals", group: "metals", returns: true },
+  crypto: { label: "Crypto", group: "crypto", returns: true },
+  property: { label: "Property", group: "property" },
+  other: { label: "Other", group: "other" },
+  credit: { label: "Credit card", debt: true },
+  loan: { label: "Loan or mortgage", debt: true },
+};
+
+/** Stacking order, bottom to top. The colours are checked in this order. */
+export const GROUPS = [
+  ["cash", "Cash"],
+  ["savings", "Savings"],
+  ["equities", "Equities"],
+  ["funds", "Funds and pensions"],
+  ["bonds", "Bonds"],
+  ["metals", "Metals"],
+  ["crypto", "Crypto"],
+  ["property", "Property"],
+  ["other", "Other"],
+];
+
+export const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+export const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+/** A first guess at the kind from the account's name. */
+export function guessKind(name) {
+  const n = name.toLowerCase();
+  const tests = [
+    [/mortgage|loan/, "loan"],
+    [/credit|amex|\bcard\b/, "credit"],
+    [/pension|sipp/, "pension"],
+    [/crypto|bitcoin|\bbtc\b|ethereum/, "crypto"],
+    [/gold|silver|metal|bullion/, "metals"],
+    [/bond|gilt/, "bonds"],
+    [/saving|cash isa|premium/, "savings"],
+    [/share|stock|equit|\bisa\b/, "equities"],
+    [/fund|invest/, "investment"],
+    [/house|flat|property/, "property"],
+    [/\bcash\b|wallet/, "cash"],
+  ];
+  return tests.find(([re]) => re.test(n))?.[1] ?? "checking";
+}
+
+// ---- money -------------------------------------------------------------
+
+/** What the user typed as minor units, or null. Same rules as the backend. */
+export function parseAmount(s) {
+  const m = /^([+-]?)(\d*)(?:\.(\d{0,2}))?$/.exec(String(s ?? "").replace(/[, ]/g, ""));
+  if (!m || !(m[2] || m[3])) return null;
+  const v = Number(m[2] || 0) * 100 + Number((m[3] ?? "").padEnd(2, "0"));
+  return v > 1e14 ? null : m[1] === "-" ? -v : v;
+}
+
+// ---- dates ---------------------------------------------------------------
+
+const pad = (n) => String(n).padStart(2, "0");
+const toUTC = (d) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10));
+const fromUTC = (ms) => new Date(ms).toISOString().slice(0, 10);
+export const addDays = (d, n) => fromUTC(toUTC(d) + n * 86400000);
+export const daysBetween = (a, b) => Math.round((toUTC(b) - toUTC(a)) / 86400000);
+export const daysInMonth = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
+
+/** The first check-in date after `date`. Quarters start in January. */
+export function nextCheckIn(settings, date) {
+  const day = settings.check_in_day;
+  if (settings.check_in_every === "weekly") {
+    const today = new Date(toUTC(date)).getUTCDay() || 7;
+    return addDays(date, ((day - today + 6) % 7) + 1);
+  }
+  let y = +date.slice(0, 4), m = +date.slice(5, 7);
+  for (;;) {
+    if (settings.check_in_every !== "quarterly" || m % 3 === 1) {
+      const due = `${y}-${pad(m)}-${pad(Math.min(day, daysInMonth(y, m)))}`;
+      if (due > date) return due;
+    }
+    if (++m > 12) (m = 1), y++;
+  }
+}
+
+/** When this account next needs an entry. An entry made shortly before a
+ *  check-in counts for that check-in. */
+export function accountDue(data, account) {
+  const s = data.settings;
+  const grace = s.check_in_every === "weekly" ? 2 : 7;
+  let due = account.added_on > s.setup_completed_on ? account.added_on : s.setup_completed_on;
+  let first = true;
+  for (const e of entriesFor(data, account.id)) {
+    if (first || e.date >= due) {
+      due = nextCheckIn(s, first ? addDays(e.date, grace) : e.date);
+    } else if (daysBetween(e.date, due) <= grace) {
+      due = nextCheckIn(s, due);
+    }
+    first = false;
+  }
+  return due;
+}
+
+/** For the data entry button: { state, days, due, pending }. `days` is how
+ *  long until the next entry, or how long it is overdue. */
+export function checkInStatus(data, today) {
+  const dues = trackedAccounts(data).map((a) => [accountDue(data, a), a.id]);
+  if (!dues.length) return { state: "none", days: 0, due: "", pending: [] };
+  const due = dues.map(([d]) => d).sort()[0];
+  const n = daysBetween(today, due);
+  return {
+    state: n < 0 ? "overdue" : n === 0 ? "today" : "waiting",
+    days: Math.abs(n),
+    due,
+    pending: dues.filter(([d]) => d <= today).map(([, id]) => id),
+  };
+}
+
+// ---- accounts ------------------------------------------------------------
+
+export const activeAccounts = (data) => data.accounts.filter((a) => !a.archived);
+export const trackedAccounts = (data) => activeAccounts(data).filter((a) => a.tracked);
+export const isDebt = (account) => !!KINDS[account.kind]?.debt;
+
+/** Oldest first (the backend keeps them sorted). */
+export const entriesFor = (data, id) => data.entries.filter((e) => e.account_id === id);
+
+/** Value at the end of `date` (or now). Accounts from the first prototype
+ *  start from their opening balance and transactions. Null if unknown. */
+export function valueAt(data, account, date = "9999-12-31") {
+  const e = entriesFor(data, account.id).findLast((x) => x.date <= date);
+  if (e) return e.value;
+  const tx = data.transactions.filter((t) => t.account_id === account.id && t.date <= date);
+  if (!tx.length && !account.opening_balance) return null;
+  return tx.reduce((sum, t) => sum + t.amount, account.opening_balance);
+}
+
+/** Return on a list of entries. Withdrawals count as money back:
+ *  return = value + withdrawn - paid in, as a share of what was paid in. */
+export function returns(entries) {
+  if (!entries.length) return null;
+  const sum = (k) => entries.reduce((t, e) => t + e[k], 0);
+  const paidIn = sum("paid_in"), withdrawn = sum("withdrawn");
+  const gain = entries.at(-1).value + withdrawn - paidIn;
+  return { paidIn, withdrawn, gain, pct: paidIn > 0 ? (gain / paidIn) * 100 : null };
+}
+
+/** Month-end totals per group for the stacked chart, from the first record to
+ *  the current month. Debts are left out. */
+export function diversification(data, today) {
+  const accounts = activeAccounts(data).filter((a) => !isDebt(a) && a.currency === data.settings.default_currency);
+  const ids = new Set(accounts.map((a) => a.id));
+  const first = [...data.entries, ...data.transactions]
+    .filter((x) => ids.has(x.account_id))
+    .map((x) => x.date.slice(0, 7))
+    .sort()[0];
+  const rows = [];
+  if (!first) return { groups: [], rows };
+  let [y, m] = first.split("-").map(Number);
+  for (;;) {
+    const month = `${y}-${pad(m)}`;
+    if (month > today.slice(0, 7)) break;
+    const values = {};
+    for (const a of accounts) {
+      const g = KINDS[a.kind]?.group ?? "other";
+      // An overdrawn account can't be a slice of a whole, so it counts as nil.
+      values[g] = (values[g] ?? 0) + Math.max(0, valueAt(data, a, `${month}-31`) ?? 0);
+    }
+    rows.push({ month, values, total: Object.values(values).reduce((s, v) => s + v, 0) });
+    if (++m > 12) (m = 1), y++;
+  }
+  return { groups: GROUPS.filter(([g]) => rows.some((r) => r.values[g] > 0)), rows };
+}
+
+// ---- schedule --------------------------------------------------------------
+
+/** One month of an account's schedule in date order, with the running total. */
+export function monthPlan(items, year, month, start = 0) {
+  const last = daysInMonth(year, month);
+  let balance = start;
+  return items
+    .filter((i) => i.frequency === "monthly" || i.month === month)
+    .map((i) => ({ item: i, day: Math.min(i.day, last) }))
+    .sort((a, b) => a.day - b.day || b.item.amount - a.item.amount)
+    .map((e) => ({ ...e, balance: (balance += e.item.amount) }));
+}
+
+/** What subscriptions cost, whichever way they are billed. */
+export function subscriptionCost(items) {
+  const cost = { monthly: 0, annual: 0 };
+  for (const i of items) if (i.subscription && i.amount < 0) cost[i.frequency] -= i.amount;
+  return { ...cost, perYear: cost.monthly * 12 + cost.annual };
+}
+
+/** A round step giving about `n` ticks up to `max`. */
+export function tickStep(max, n = 4) {
+  const raw = max / n || 1, p = 10 ** Math.floor(Math.log10(raw));
+  return [1, 2, 5, 10].find((k) => k * p >= raw) * p;
+}
