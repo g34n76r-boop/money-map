@@ -71,7 +71,7 @@
       </div>
     {/if}
     <ul class="legend">
-      <li><i class="key income"></i>Arrives</li>
+      <li><i class="key bar-in"></i>Arrives</li>
       <li><i class="key bar-out"></i>Leaves</li>
       <li><i class="key line"></i>Running total of the month's payments</li>
     </ul>

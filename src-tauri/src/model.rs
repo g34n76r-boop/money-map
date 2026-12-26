@@ -58,6 +58,18 @@ pub struct Settings {
     /// target.
     #[serde(default)]
     pub spending_target: i64,
+    /// Chart colours the user picked. Anything not listed keeps the app's own.
+    #[serde(default)]
+    pub chart_colours: Vec<ChartColour>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Zeroize, ZeroizeOnDrop, PartialEq)]
+pub struct ChartColour {
+    /// Which part of which chart, from `src/lib/colours.js`, such as
+    /// `own-cash` or `pie-<category id>`.
+    pub key: String,
+    /// `#rrggbb`.
+    pub colour: String,
 }
 
 fn default_check_in_every() -> String {
@@ -79,6 +91,7 @@ impl Default for Settings {
             check_in_day: default_check_in_day(),
             setup_completed_on: String::new(),
             spending_target: 0,
+            chart_colours: Vec::new(),
         }
     }
 }
@@ -474,6 +487,22 @@ impl Vault {
         if !s.setup_completed_on.is_empty() && !valid_date(&s.setup_completed_on) {
             return Err("Date must be YYYY-MM-DD".into());
         }
+        if s.chart_colours.len() > 500 {
+            return Err("Too many chart colours".into());
+        }
+        // Both end up in the page's styles, so allow nothing unexpected.
+        for (i, c) in s.chart_colours.iter().enumerate() {
+            let key_ok = (1..=60).contains(&c.key.len())
+                && c.key
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-');
+            let hex_ok = c.colour.len() == 7
+                && c.colour.starts_with('#')
+                && c.colour[1..].bytes().all(|b| b.is_ascii_hexdigit());
+            if !key_ok || !hex_ok || s.chart_colours[..i].iter().any(|o| o.key == c.key) {
+                return Err("Choose a valid chart colour".into());
+            }
+        }
         for a in &mut self.accounts {
             if a.currency == self.settings.default_currency {
                 a.currency = s.default_currency.clone();
@@ -772,6 +801,36 @@ mod tests {
         s.check_in_every = "weekly".into();
         s.check_in_day = 8;
         assert!(v.update_settings(s).is_err());
+    }
+
+    #[test]
+    fn chart_colours_must_be_plain_hex() {
+        let mut v = Vault::new(1);
+        let with = |list: &[(&str, &str)]| {
+            let mut s = Settings::default();
+            s.chart_colours = list
+                .iter()
+                .map(|(k, c)| ChartColour {
+                    key: (*k).into(),
+                    colour: (*c).into(),
+                })
+                .collect();
+            s
+        };
+        v.update_settings(with(&[("own-cash", "#12aBff"), ("pie-1f", "#000000")]))
+            .unwrap();
+        assert_eq!(v.settings.chart_colours.len(), 2);
+        for bad in [
+            &[("own-cash", "red")][..],
+            &[("own-cash", "#12345")],
+            &[("own-cash", "#\u{e9}\u{e9}\u{e9}")],
+            &[("own cash;", "#123456")],
+            &[("", "#123456")],
+            &[("own-cash", "#123456"), ("own-cash", "#654321")],
+        ] {
+            assert!(v.update_settings(with(bad)).is_err(), "{bad:?}");
+        }
+        assert_eq!(v.settings.chart_colours.len(), 2);
     }
 
     #[test]

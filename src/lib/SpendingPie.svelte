@@ -1,6 +1,7 @@
 <script>
   // Share of non-essential spending by category.
   import { money } from "../api.js";
+  import { pieColour } from "./colours.js";
   import { spendingByCategory } from "./finance.js";
 
   let { data, today } = $props();
@@ -9,9 +10,6 @@
   let period = $state("month");
   let hover = $state(null);
   const H = 250, R = 88, CY = H / 2;
-  // The same checked colours as the "What you own" chart.
-  const FILL = ["cash", "savings", "equities", "funds", "bonds", "metals", "crypto", "property"];
-  const fill = (r) => `g-${FILL[r.slot] ?? "other"}`;
 
   const cur = $derived(data.settings.default_currency);
   const spent = $derived(spendingByCategory(data, period, today));
@@ -48,7 +46,7 @@
       {#each slices as s (s.id)}
         <g role="presentation" class:dim={hover && hover !== s.id} onpointerenter={() => (hover = s.id)} onpointerleave={() => (hover = null)}>
           <title>{s.name}: {money(s.amount, cur)}, {percent(s)}</title>
-          {#if s.share > 0.9999}<circle class="slice {fill(s)}" {cx} cy={CY} r={R} />{:else}<path class="slice {fill(s)}" d={wedge(s)} />{/if}
+          {#if s.share > 0.9999}<circle class="slice cat" style:--slice={pieColour(s)} {cx} cy={CY} r={R} />{:else}<path class="slice cat" style:--slice={pieColour(s)} d={wedge(s)} />{/if}
           {#if s.share >= 0.07}<text x={s.lx} y={s.ly + 5} text-anchor={s.side}>{width < 440 ? "" : `${short(s.name)} `}{percent(s)}</text>{/if}
         </g>
       {/each}
@@ -56,7 +54,7 @@
     <table class="plain key-table">
       <tbody>
         {#each spent.rows as r (r.id)}
-          <tr><td><i class="key {fill(r)}"></i>{r.name}</td><td class="num">{money(r.amount, cur)}</td><td class="num muted">{percent(r)}</td></tr>
+          <tr><td><i class="key cat" style:--slice={pieColour(r)}></i>{r.name}</td><td class="num">{money(r.amount, cur)}</td><td class="num muted">{percent(r)}</td></tr>
         {/each}
         <tr><td><strong>Total</strong></td><td class="num"><strong>{money(spent.total, cur)}</strong></td><td></td></tr>
       </tbody>

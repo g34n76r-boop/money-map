@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { chartColours, withColour } from "../src/lib/colours.js";
 import * as f from "../src/lib/finance.js";
 import { layout, planTotals } from "../src/lib/sankey.js";
 
@@ -126,4 +128,24 @@ test("non-essential spending by category and month", () => {
   assert.equal(many.length, 9);
   assert.equal(new Set(many.map((r) => r.slot)).size, 9);
   assert.equal(many.at(-1).name, "Other (2 more)");
+});
+
+test("chart colours can be changed one at a time", () => {
+  const cats = (n) => ({ categories: [{ id: "g", name: "Rent", kind: "expense" }, ...Array.from({ length: n }, (_, i) => ({ id: `c${i}`, name: `C${i}`, kind: "treat" }))] });
+  const pie = (n) => chartColours(cats(n)).find((c) => c.chart === "Spending by category")?.items.map((i) => i.key);
+  assert.equal(pie(0), undefined);
+  assert.deepEqual(pie(2), ["pie-c0", "pie-c1"]);
+  assert.equal(pie(9).at(-1), "pie-other");
+  const keys = chartColours(cats(9)).flatMap((c) => c.items.map((i) => i.key));
+  assert.equal(new Set(keys).size, keys.length);
+
+  const one = withColour([], "own-cash", "#111111");
+  const two = withColour(withColour(one, "flow-in", "#222222"), "own-cash", "#333333");
+  assert.deepEqual(two, [{ key: "flow-in", colour: "#222222" }, { key: "own-cash", colour: "#333333" }]);
+  assert.deepEqual(withColour(two, "own-cash", null), [{ key: "flow-in", colour: "#222222" }]);
+});
+
+test("every chart colour on offer is used by the stylesheet", () => {
+  const css = readFileSync(new URL("../src/app.css", import.meta.url), "utf8");
+  for (const { key, base } of chartColours({ categories: [] }).flatMap((c) => c.items)) assert.ok(css.includes(`var(--c-${key}, var(${base}))`), key);
 });

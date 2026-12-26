@@ -200,20 +200,23 @@ table.types { background: var(--panel); }
 .crosshair { stroke: var(--ink); stroke-width: 1; pointer-events: none; }
 .slice { stroke: var(--panel); stroke-width: 1.5; }
 .flow { fill: none; opacity: .38; } .flow.dim { opacity: .1; }
-.flow.income { stroke: var(--in); } .flow.transfer { stroke: var(--g-cash); } .flow.spending { stroke: var(--out); }
-.node.income { fill: var(--in); } .node.account { fill: var(--g-cash); } .node.spending { fill: var(--out); } .node.untracked { fill: var(--g-other); }
-.bar-in { fill: var(--in); } .bar-out { fill: var(--out); }
-.profile { fill: none; stroke: var(--ink); stroke-width: 2; } .profile-fill { fill: var(--contour); opacity: .13; }
+.flow.income { stroke: var(--c-flow-in, var(--in)); } .flow.transfer { stroke: var(--c-flow-account, var(--g-cash)); } .flow.spending { stroke: var(--c-flow-out, var(--out)); }
+.node.income { fill: var(--c-flow-in, var(--in)); } .node.account { fill: var(--c-flow-account, var(--g-cash)); } .node.spending { fill: var(--c-flow-out, var(--out)); } .node.untracked { fill: var(--c-flow-untracked, var(--g-other)); }
+.bar-in { fill: var(--c-month-in, var(--in)); } .bar-out { fill: var(--c-month-out, var(--out)); }
+.profile { fill: none; stroke: var(--c-month-total, var(--ink)); stroke-width: 2; } .profile-fill { fill: var(--contour); opacity: .13; }
 .legend { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 10px 0 0; padding: 0; font-size: 15px; }
 .key { display: inline-block; width: 12px; height: 12px; margin-right: 7px; border-radius: 2px; vertical-align: -1px; }
-.key.income { background: var(--in); } .key.account { background: var(--g-cash); } .key.spending, .key.bar-out { background: var(--out); }
-.key.line { height: 0; border-top: 2px solid var(--ink); border-radius: 0; vertical-align: 4px; }
-.g-cash { fill: var(--g-cash); } .g-savings { fill: var(--g-savings); } .g-equities { fill: var(--g-equities); }
-.g-funds { fill: var(--g-funds); } .g-bonds { fill: var(--g-bonds); } .g-metals { fill: var(--g-metals); }
-.g-crypto { fill: var(--g-crypto); } .g-property { fill: var(--g-property); } .g-other { fill: var(--g-other); }
-.key.g-cash { background: var(--g-cash); } .key.g-savings { background: var(--g-savings); } .key.g-equities { background: var(--g-equities); }
-.key.g-funds { background: var(--g-funds); } .key.g-bonds { background: var(--g-bonds); } .key.g-metals { background: var(--g-metals); }
-.key.g-crypto { background: var(--g-crypto); } .key.g-property { background: var(--g-property); } .key.g-other { background: var(--g-other); }
+.key.income { background: var(--c-flow-in, var(--in)); } .key.account { background: var(--c-flow-account, var(--g-cash)); } .key.spending { background: var(--c-flow-out, var(--out)); }
+.key.bar-in { background: var(--c-month-in, var(--in)); } .key.bar-out { background: var(--c-month-out, var(--out)); }
+.key.line { height: 0; border-top: 2px solid var(--c-month-total, var(--ink)); border-radius: 0; vertical-align: 4px; }
+.g-cash { fill: var(--c-own-cash, var(--g-cash)); } .g-savings { fill: var(--c-own-savings, var(--g-savings)); } .g-equities { fill: var(--c-own-equities, var(--g-equities)); }
+.g-funds { fill: var(--c-own-funds, var(--g-funds)); } .g-bonds { fill: var(--c-own-bonds, var(--g-bonds)); } .g-metals { fill: var(--c-own-metals, var(--g-metals)); }
+.g-crypto { fill: var(--c-own-crypto, var(--g-crypto)); } .g-property { fill: var(--c-own-property, var(--g-property)); } .g-other { fill: var(--c-own-other, var(--g-other)); }
+.key.g-cash { background: var(--c-own-cash, var(--g-cash)); } .key.g-savings { background: var(--c-own-savings, var(--g-savings)); } .key.g-equities { background: var(--c-own-equities, var(--g-equities)); }
+.key.g-funds { background: var(--c-own-funds, var(--g-funds)); } .key.g-bonds { background: var(--c-own-bonds, var(--g-bonds)); } .key.g-metals { background: var(--c-own-metals, var(--g-metals)); }
+.key.g-crypto { background: var(--c-own-crypto, var(--g-crypto)); } .key.g-property { background: var(--c-own-property, var(--g-property)); } .key.g-other { background: var(--c-own-other, var(--g-other)); }
+/* Spending categories: --slice is set on each one. */
+.cat { fill: var(--slice); } .key.cat { background: var(--slice); }
 .tip { position: absolute; top: 12px; margin-left: 12px; padding: 9px 13px; background: var(--panel); border: 1px solid var(--muted); border-radius: 3px; font-size: 14px; pointer-events: none; white-space: nowrap; z-index: 1; }
 .tip.flip { transform: translateX(-100%); margin-left: -12px; }
 .tip span { display: block; } .tip b { font-variant-numeric: tabular-nums; margin-left: 8px; }
@@ -221,12 +224,19 @@ table.types { background: var(--panel); }
 /* Non-essential spending */
 .dim .slice { opacity: .35; }
 .key-table td { padding-top: 4px; padding-bottom: 4px; }
-.zone { fill: var(--woodland); opacity: .17; } .target { stroke: var(--woodland); stroke-width: 1.5; stroke-dasharray: 6 4; }
-.trend { fill: none; stroke: var(--g-cash); stroke-width: 2; stroke-linejoin: round; }
-.dot { fill: var(--g-cash); stroke: var(--panel); stroke-width: 2; } .dot.over { fill: var(--neg); }
-.key.trend-key { height: 0; border-top: 2px solid var(--g-cash); border-radius: 0; vertical-align: 4px; }
-.key.zone-key { background: color-mix(in srgb, var(--woodland) 17%, var(--panel)); border: 1px dashed var(--woodland); }
-.key.over-key { background: var(--neg); border-radius: 50%; }
+.zone { fill: var(--c-line-target, var(--woodland)); opacity: .17; } .target { stroke: var(--c-line-target, var(--woodland)); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.trend { fill: none; stroke: var(--c-line-spent, var(--g-cash)); stroke-width: 2; stroke-linejoin: round; }
+.dot { fill: var(--c-line-spent, var(--g-cash)); stroke: var(--panel); stroke-width: 2; } .dot.over { fill: var(--c-line-over, var(--neg)); }
+.key.trend-key { height: 0; border-top: 2px solid var(--c-line-spent, var(--g-cash)); border-radius: 0; vertical-align: 4px; }
+.key.zone-key { background: color-mix(in srgb, var(--c-line-target, var(--woodland)) 17%, var(--panel)); border: 1px dashed var(--c-line-target, var(--woodland)); }
+.key.over-key { background: var(--c-line-over, var(--neg)); border-radius: 50%; }
+
+/* Settings: chart colours */
+.colours { columns: 4 215px; column-gap: 28px; }
+.colour-group { padding-bottom: 18px; break-inside: avoid; } .colour-group h4 { margin: 0 0 6px; }
+.colour { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 36px; }
+.colour label { display: flex; align-items: center; gap: 10px; margin: 0; font-weight: 400; min-width: 0; overflow-wrap: anywhere; cursor: pointer; }
+.colour input { flex: none; width: 40px; height: 28px; margin: 0; padding: 3px; cursor: pointer; }
 
 /* Data entry: account tabs along the bottom, like sheet tabs */
 .entry { flex: 1; display: flex; flex-direction: column; }

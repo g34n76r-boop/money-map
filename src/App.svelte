@@ -103,6 +103,14 @@
     }
   }
 
+  // Colours chosen in Settings; they go when the file is locked.
+  $effect(() => {
+    const root = document.documentElement.style;
+    const list = view?.data.settings.chart_colours ?? [];
+    for (const c of list) root.setProperty(`--c-${c.key}`, c.colour);
+    return () => list.forEach((c) => root.removeProperty(`--c-${c.key}`));
+  });
+
   onMount(() => {
     // Tell the backend about activity at most every 20 s, to postpone auto-lock.
     let last = 0;

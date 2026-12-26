@@ -1,6 +1,7 @@
 <script>
   import { api, when, errText } from "../api.js";
   import AccountTypes from "./AccountTypes.svelte";
+  import ChartColours from "./ChartColours.svelte";
   import CheckInPlan from "./CheckInPlan.svelte";
   import Strength from "./Strength.svelte";
   import { theme, setTheme } from "./theme.svelte.js";
@@ -69,6 +70,7 @@
     </select>
   </label>
 </section>
+<section class="card"><ChartColours {view} {onChange} {onError} /></section>
 <section class="settings">
   <form class="card" onsubmit={saveSettings}>
     <h3>Preferences</h3>
