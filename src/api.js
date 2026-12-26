@@ -15,10 +15,19 @@ export const api = {
   get: () => invoke("get_vault"),
   upsertAccount: (account) => invoke("upsert_account", { account }),
   deleteAccount: (id) => invoke("delete_account", { id }),
-  upsertCategory: (category) => invoke("upsert_category", { category }),
-  deleteCategory: (id) => invoke("delete_category", { id }),
-  upsertTransaction: (transaction) => invoke("upsert_transaction", { transaction }),
-  deleteTransaction: (id) => invoke("delete_transaction", { id }),
+  reorderAccounts: (ids) => invoke("reorder_accounts", { ids }),
+  upsertFlow: (flow) => invoke("upsert_flow", { flow }),
+  deleteFlow: (id) => invoke("delete_flow", { id }),
+  upsertScheduleItem: (item) => invoke("upsert_schedule_item", { item }),
+  deleteScheduleItem: (id) => invoke("delete_schedule_item", { id }),
+  saveEntries: (entries, remove = []) => invoke("save_entries", { entries, remove }),
+  upsertExpense: (expense) => invoke("upsert_expense", { expense }),
+  deleteExpense: (id) => invoke("delete_expense", { id }),
+  saveCategory: (category) => invoke("save_category", { category }),
+  deleteCategory: (id, moveTo) => invoke("delete_category", { id, moveTo }),
+  savePension: (pension) => invoke("save_pension", { pension }),
+  saveMortgages: (mortgages) => invoke("save_mortgages", { mortgages }),
+  saveLoans: (loans) => invoke("save_loans", { loans }),
   updateSettings: (settings) => invoke("update_settings", { settings }),
   changePassphrase: (current, next, confirm) =>
     invoke("change_passphrase", { current, new: next, confirm }),
@@ -28,13 +37,34 @@ export const api = {
   onSaveFailed: (fn) => listen("save-failed", (e) => fn(e.payload)),
 };
 
-export function money(cents, currency = "USD") {
+export function money(cents, currency = "GBP") {
   try {
     return new Intl.NumberFormat(undefined, { style: "currency", currency }).format(cents / 100);
   } catch {
     return `${(cents / 100).toFixed(2)} ${currency}`;
   }
 }
+
+/** For chart axes: £1.2K rather than £1,200.00. */
+export function moneyShort(cents, currency = "GBP") {
+  const v = cents / 100;
+  const digits = Math.abs(v) < 10000 ? { maximumFractionDigits: 0 } : { notation: "compact", maximumFractionDigits: 1 };
+  try {
+    return new Intl.NumberFormat(undefined, { style: "currency", currency, ...digits }).format(v);
+  } catch {
+    return String(Math.round(v));
+  }
+}
+
+/** "1 Jan 2027" from "2027-01-01". */
+export function niceDate(d) {
+  return new Date(`${d}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
+
+/** Class for a figure that is good when up and bad when down. */
+export const tone = (v) => (v > 0 ? "pos" : v < 0 ? "neg" : "");
+
+export const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** Minor units to an editable string, e.g. -1234 -> "-12.34". */
 export function centsToInput(cents) {

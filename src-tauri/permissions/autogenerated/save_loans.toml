@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-save-loans"
+description = "Enables the save_loans command without any pre-configured scope."
+commands.allow = ["save_loans"]
+
+[[permission]]
+identifier = "deny-save-loans"
+description = "Denies the save_loans command without any pre-configured scope."
+commands.deny = ["save_loans"]

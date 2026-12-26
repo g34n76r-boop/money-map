@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-save-pension"
+description = "Enables the save_pension command without any pre-configured scope."
+commands.allow = ["save_pension"]
+
+[[permission]]
+identifier = "deny-save-pension"
+description = "Denies the save_pension command without any pre-configured scope."
+commands.deny = ["save_pension"]
