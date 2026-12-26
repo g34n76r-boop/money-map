@@ -258,7 +258,7 @@ dl { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin: 0; }
 @media (max-width: 900px) {
   .editor, .entry-body { grid-template-columns: minmax(0, 1fr); }
   .map-side { position: static; }
-  .topbar { gap: 10px; padding: 10px 14px; }
+  .topbar { gap: 8px; padding: 10px 12px; }
   .topbar nav { gap: 0; }
-  .topbar nav button { padding: 6px 9px; }
+  .topbar nav button { padding: 6px 7px; font-size: 16px; }
 }

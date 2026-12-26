@@ -23,9 +23,9 @@ restore by copying it. Nothing is ever sent over the network.
 3. **Schedule.** Add the dates money arrives in and leaves the main accounts,
    including monthly and annual subscriptions.
 
-**The dashboard** has four views:
+**Once set up**, the app has four tabs:
 
-- **Graphics**: what you own by type over time, as stacked areas or columns,
+- **Dashboard**: what you own by type over time, as stacked areas or columns,
   plus net worth, the return on each investment, and non-essential spending by
   category (pie) and by month against your target (line)
 - **Cashflow**: the Sankey diagram of your monthly plan

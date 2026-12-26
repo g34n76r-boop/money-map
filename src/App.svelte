@@ -196,8 +196,8 @@
   <div class="shell">
     <header class="topbar">
       <strong class="brand"><Brand name="logo" /> money map</strong>
-      <nav aria-label="Dashboard">
-        {#each [["graphics", "Graphics"], ["cashflow", "Cashflow"], ["schedule", "Schedule"], ["spending", "Spending"]] as [id, label]}
+      <nav aria-label="Main">
+        {#each [["graphics", "Dashboard"], ["cashflow", "Cashflow"], ["schedule", "Schedule"], ["spending", "Spending"]] as [id, label]}
           <button class:active={tab === id} aria-current={tab === id ? "page" : undefined} onclick={() => open(id)}>{label}</button>
         {/each}
       </nav>
