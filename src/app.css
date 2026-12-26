@@ -9,18 +9,18 @@
   --g-cash: #0b7fc2; --g-savings: #5a9e3a; --g-equities: #c2397a; --g-funds: #c08200; --g-bonds: #6a4fb3;
   --g-metals: #c4562a; --g-crypto: #0a9484; --g-property: #a0561a; --g-other: #8b918d;
   font: 16px/1.45 "Cabin", system-ui, sans-serif;
-  color: var(--ink); background: var(--paper); color-scheme: light dark;
+  color: var(--ink); background: var(--paper); color-scheme: light;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paper: #141a18; --panel: #1d2422; --ink: #e8ebe4; --muted: #a3aea7; --line: #38423e; --grid: #2b3430;
-    --blue: #7dbbe6; --on-blue: #0b1a24; --water: #1f3440; --contour: #d79a68; --woodland: #7fc489;
-    --neg: #ff8f80; --pos: #84cf8d; --amber: #f5a81c; --on-amber: #2b1d00;
-    --in: #5fa56a; --out: #d4693c;
-    --topo: url("/topo-dark.svg");
-    --g-cash: #3b98d8; --g-savings: #5fa53f; --g-equities: #d9568f; --g-funds: #b98410; --g-bonds: #8b74d6;
-    --g-metals: #d4693c; --g-crypto: #1f9e8e; --g-property: #b5672a; --g-other: #7f8883;
-  }
+/* Set by src/lib/theme.svelte.js. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #141a18; --panel: #1d2422; --ink: #e8ebe4; --muted: #a3aea7; --line: #38423e; --grid: #2b3430;
+  --blue: #7dbbe6; --on-blue: #0b1a24; --water: #1f3440; --contour: #d79a68; --woodland: #7fc489;
+  --neg: #ff8f80; --pos: #84cf8d; --amber: #f5a81c; --on-amber: #2b1d00;
+  --in: #5fa56a; --out: #d4693c;
+  --topo: url("/topo-dark.svg");
+  --g-cash: #3b98d8; --g-savings: #5fa53f; --g-equities: #d9568f; --g-funds: #b98410; --g-bonds: #8b74d6;
+  --g-metals: #d4693c; --g-crypto: #1f9e8e; --g-property: #b5672a; --g-other: #7f8883;
 }
 html { scroll-padding: 20px 0 60px; }
 * { box-sizing: border-box; }
@@ -113,6 +113,12 @@ h1:has(.brand-banner) { margin: 0; line-height: 0; }
 .enter { white-space: nowrap; display: flex; align-items: center; gap: 11px; text-align: left; font-weight: 700; line-height: 1.2; padding: 7px 16px 7px 12px; border-color: var(--blue); color: var(--blue); }
 .enter.overdue, .enter.overdue:hover:not(:disabled) { background: var(--amber); border-color: var(--amber); color: var(--on-amber); }
 main { flex: 1; padding: 20px; }
+.theme-toggle { display: inline-flex; align-items: center; gap: 8px; padding: 7px; line-height: 1.2; }
+.corner { position: absolute; top: 16px; right: 20px; } .corner .theme-toggle { padding: 7px 12px 7px 9px; }
+@media (max-width: 1000px) {
+  .corner { top: 8px; right: 8px; } .corner .theme-toggle { padding: 6px; } .corner span { display: none; }
+}
+.push { margin-left: auto; }
 .page { max-width: 1240px; margin: 0 auto; display: grid; gap: 16px; }
 .page > * { min-width: 0; margin: 0; }
 .page.narrow { max-width: 720px; padding: 28px 20px; }

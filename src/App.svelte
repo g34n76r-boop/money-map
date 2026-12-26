@@ -13,6 +13,7 @@
   import Setup from "./lib/Setup.svelte";
   import Spending from "./lib/Spending.svelte";
   import Symbol from "./lib/Symbol.svelte";
+  import ThemeToggle from "./lib/ThemeToggle.svelte";
   import Title from "./lib/Title.svelte";
 
   let view = $state(null); // VaultView from the backend, or null when locked
@@ -163,6 +164,7 @@
 {/snippet}
 
 {#if !view}
+  <div class="corner"><ThemeToggle label /></div>
   {#if intro}
     <Intro onCreated={unlocked} onBack={() => (intro = false)} />
   {:else}
@@ -170,7 +172,7 @@
   {/if}
 {:else if setup}
   <div class="shell">
-    <header class="topbar"><strong class="brand"><Brand name="logo" /> money map</strong><span class="muted">Getting started</span></header>
+    <header class="topbar"><strong class="brand"><Brand name="logo" /> money map</strong><span class="muted">Getting started</span><span class="push"><ThemeToggle /></span></header>
     <div class="neatline"></div>
     {@render banners()}
     <main><Setup {view} onChange={changed} onError={(e) => (error = e)} onDone={() => ((notice = ""), open("graphics"))} /></main>
@@ -191,6 +193,7 @@
           <button class:active={tab === id} aria-current={tab === id ? "page" : undefined} onclick={() => open(id)}>{label}</button>
         {/each}
       </nav>
+      <ThemeToggle />
       <button class="enter" class:overdue={status.state === "overdue"} disabled={status.state === "none"} onclick={() => open("entry")}>
         <Symbol name="pencil" size={20} />
         <span>Enter data<small>{entryNote}</small></span>

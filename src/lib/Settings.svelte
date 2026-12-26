@@ -3,6 +3,7 @@
   import AccountTypes from "./AccountTypes.svelte";
   import CheckInPlan from "./CheckInPlan.svelte";
   import Strength from "./Strength.svelte";
+  import { theme, setTheme } from "./theme.svelte.js";
 
   let { view, onChange, onError, onNotice } = $props();
 
@@ -57,6 +58,16 @@
 <section class="card">
   <h3>Data entry</h3>
   <CheckInPlan {view} {onChange} {onError} />
+</section>
+<section class="card">
+  <h3>Appearance</h3>
+  <label class="inline">Light or dark mode
+    <select value={theme.choice ?? ""} onchange={(e) => setTheme(e.currentTarget.value || null)}>
+      <option value="">Same as this computer</option>
+      <option value="light">Light</option>
+      <option value="dark">Dark</option>
+    </select>
+  </label>
 </section>
 <section class="settings">
   <form class="card" onsubmit={saveSettings}>

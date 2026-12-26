@@ -110,7 +110,9 @@ cd src-tauri && cargo test   # data rules, encryption and saving
 ## Look
 
 The logo and banner each have a light and a dark version in `public/`, and the
-app follows the system setting. The app icon is one design for both:
+app shows the one that matches its mode. It follows the computer's light or dark
+setting until you use the switch on the title page or in the top bar, or choose
+one in Settings. The app icon is one design for both:
 `npx tauri icon docs/app-icon.svg` rebuilds it.
 
 The style is inspired by printed walking maps. The symbols are original, and the

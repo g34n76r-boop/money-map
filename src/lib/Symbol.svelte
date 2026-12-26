@@ -1,6 +1,7 @@
 <script>
   // Original symbols in the spirit of a walking map's key: small, solid and
-  // readable at 16 px. They always sit beside a text label.
+  // readable at 16 px. They sit beside a text label,
+  // or in a button that names itself with aria-label.
   let { name, size = 20 } = $props();
   const PATHS = {
     checking: "M12 2 3 7v2h18V7zM5 11h3v7H5zm5.5 0h3v7h-3zM16 11h3v7h-3zM3 20h18v2H3z",
@@ -23,6 +24,8 @@
     compass: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20m0 2a8 8 0 1 1 0 16 8 8 0 0 1 0-16m4.500 3.500-6 3-3 6 6-3z",
     pencil: "M4 16.500V20h3.500L18 9.500 14.500 6zM19.500 8 21 6.500 17.500 3 16 4.500z",
     offline: "M12 5C7.500 5 4 7 1.500 9.500L3.500 11.500C6 9 9 8 12 8s6 1 8.500 3.500l2-2C20 7 16.500 5 12 5M12 11c-2.500 0-4.500 1-6 2.500l2 2c1-1 2.500-1.500 4-1.500s3 .5 4 1.500l2-2C16.500 12 14.500 11 12 11m0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4M4 2 2.500 3.500l18 18L22 20z",
+    sun: "M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10M11 1h2v4h-2zM11 19h2v4h-2zM1 11h4v2H1zM19 11h4v2h-4zM4.900 3.500l2.900 2.900-1.400 1.400-2.900-2.900zM19.100 3.500l1.400 1.400-2.900 2.900-1.400-1.400zM6.400 16.200l1.400 1.400-2.900 2.900-1.400-1.400zM17.600 16.200l2.900 2.900-1.400 1.400-2.900-2.900z",
+    moon: "M10 2.500A9.800 9.800 0 1 0 21.500 14 8 8 0 0 1 10 2.500",
     file: "M6 2h8l5 5v15H6zm7 2v4h4z",
   };
 </script>
