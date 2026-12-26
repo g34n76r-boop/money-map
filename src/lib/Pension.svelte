@@ -5,7 +5,7 @@
   import { activeAccounts, valueAt } from "./finance.js";
   import Figure from "./Figure.svelte";
   import Lines from "./Lines.svelte";
-  import { forecast, holdings, paidIn, potCharge, potGrowth, potValue, SPREAD } from "./pension.js";
+  import { forecast, holdings, paidIn, potCharge, potGrowth, potValue, SPREAD, statePension } from "./pension.js";
   import { FULL_STATE_PENSION, monthsBetween, statePensionDate, TAX_YEAR } from "./uk.js";
 
   let { view, onChange, onError } = $props();
@@ -15,7 +15,7 @@
   const accounts = $derived(activeAccounts(data).filter((a) => a.kind === "pension" && a.currency === "GBP"));
 
   let form = $state($state.snapshot(view.data.pension) ?? {
-    born: "", retire_age: 67, last_age: 90, salary: 0, tax_region: "uk", state_weekly: FULL_STATE_PENSION,
+    born: "", retire_age: 67, last_age: 90, salary: 0, tax_region: "uk", state_weekly: FULL_STATE_PENSION, state_share: 10000,
     other_income: 0, other_from_age: 67, target_income: 0, lump_first: true,
     inflation: 200, pay_growth: 200, later_growth: 300, pots: [],
   });
@@ -24,7 +24,7 @@
   const plan = $derived(data.pension ? forecast(data, data.pension, now) : null);
   const saved = $derived(data.pension);
   const held = $derived(saved ? holdings(data, saved) : null);
-  const ready = $derived(plan && (plan.mid.pot > 0 || saved.state_weekly > 0));
+  const ready = $derived(plan && (plan.mid.pot > 0 || statePension(saved) > 0));
   const wants = $derived(saved?.target_income > 0);
   const round = (v) => money(Math.round(v / 100) * 100).replace(/\.00$/, "");
   const pct = (v) => `${Math.round(v) / 100}%`;
@@ -82,7 +82,7 @@
     if (!plan) return [];
     const state = monthsBetween(saved.born, plan.stateFrom) / 12;
     const list = [{ x: saved.retire_age, text: `Retire at ${saved.retire_age}`, left: true }];
-    if (saved.state_weekly && state !== saved.retire_age) list.push({ x: state, text: "State Pension starts" });
+    if (statePension(saved) && state !== saved.retire_age) list.push({ x: state, text: "State Pension starts" });
     return list;
   });
   const ageOn = (date) => {
@@ -113,8 +113,12 @@
     </div>
     <div class="tile"><span>Tax-free cash {saved.lump_first ? "at the start" : "spread out"}</span><strong>{round(m.lump)}</strong>
       <small class="muted">{saved.lump_first ? "Not counted in the yearly income" : "Included in the yearly income"}</small></div>
-    <div class="tile"><span>State Pension from</span><strong>{niceDate(plan.stateFrom)}</strong>
-      <small class="muted">Age {ageOn(plan.stateFrom)}, {round(saved.state_weekly * 52)} a year</small></div>
+    {#if statePension(saved)}
+      <div class="tile"><span>State Pension from</span><strong>{niceDate(plan.stateFrom)}</strong>
+        <small class="muted">Age {ageOn(plan.stateFrom)}, {round(statePension(saved))} a year{saved.state_share < 10000 ? `, counting ${pct(saved.state_share)} of it` : ""}</small></div>
+    {:else}
+      <div class="tile"><span>State Pension</span><strong>Left out</strong><small class="muted">This forecast relies on your own pensions</small></div>
+    {/if}
   </div>
 
   {#if plan.warnings.length}
@@ -134,7 +138,7 @@
         <thead><tr><th>A year</th>{#each m.phases as p (p.age)}<th class="num">From {ageText(p.age)}</th>{/each}</tr></thead>
         <tbody>
           <tr><td>Pension pots</td>{#each m.phases as p (p.age)}<td class="num">{round(p.taken)}</td>{/each}</tr>
-          <tr><td>State Pension</td>{#each m.phases as p (p.age)}<td class="num">{round(p.state)}</td>{/each}</tr>
+          {#if statePension(saved)}<tr><td>State Pension</td>{#each m.phases as p (p.age)}<td class="num">{round(p.state)}</td>{/each}</tr>{/if}
           {#if saved.other_income}<tr><td>Other pension</td>{#each m.phases as p (p.age)}<td class="num">{round(p.other)}</td>{/each}</tr>{/if}
           <tr><td>Income Tax</td>{#each m.phases as p (p.age)}<td class="num">{p.tax >= 50 ? "−" : ""}{round(p.tax)}</td>{/each}</tr>
           <tr><td><strong>After tax</strong></td>{#each m.phases as p (p.age)}<td class="num"><strong>{round(p.net)}</strong></td>{/each}</tr>
@@ -169,6 +173,7 @@
     <label>Tax-free cash<select bind:value={form.lump_first}><option value={true}>Take 25% when I retire</option><option value={false}>Spread it over the years</option></select></label>
     <h4>Other pension income</h4>
     <label>State Pension a week<Figure bind:value={form.state_weekly} label="State Pension a week" {onError} /><small>Use the forecast on gov.uk. The full amount is {money(FULL_STATE_PENSION)}, with 35 qualifying years{form.born ? `, from ${niceDate(statePensionDate(form.born))}` : ""}</small></label>
+    <label>State Pension to count on<Figure bind:value={form.state_share} unit="%" label="State Pension to count on" {onError} /><small>50 counts half of it, and 0 leaves it out</small></label>
     <label>Other pension a year<Figure bind:value={form.other_income} label="Other pension a year" {onError} /><small>Such as a final salary pension, in today's money before tax</small></label>
     <label>Paid from age<Figure bind:value={form.other_from_age} unit="years" label="Paid from age" {onError} /></label>
     <h4>Assumptions</h4>

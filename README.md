@@ -42,7 +42,7 @@ Two more tabs are off to begin with. Getting Started offers them if your
 cashflow mentions a pension or a mortgage, and Settings can turn them on or off:
 
 - **Pension**: enter your pots, contributions, funds, charges and what the funds
-  hold, and see what they could pay with the State Pension, after tax and in
+  hold, and see what they could pay with the State Pension (all, part or none of it), after tax and in
   today's money. The UK rules are for 2026/27 and live in `src/lib/uk.js`; the
   app is offline, so they need updating there each tax year
 - **Mortgage**: enter your loan and see the payments now and after the rate

@@ -52,7 +52,7 @@ const pot = (more = {}) => ({
   funds: [{ name: "Fund", share: 10000, charge: 0, growth: 500, shares: 6000, bonds: 4000, property: 0, cash: 0 }], ...more,
 });
 const pension = (more = {}) => ({
-  born: "1986-12-26", retire_age: 60, last_age: 90, salary: 40000_00, tax_region: "uk", state_weekly: 0, other_income: 0,
+  born: "1986-12-26", retire_age: 60, last_age: 90, salary: 40000_00, tax_region: "uk", state_weekly: 0, state_share: 10000, other_income: 0,
   other_from_age: 60, target_income: 0, lump_first: true, inflation: 0, pay_growth: 0, later_growth: 0, pots: [pot()], ...more,
 });
 const now = "2026-12-26";
@@ -94,6 +94,11 @@ test("the pots fill the gap until the State Pension", () => {
   near(f.level, 17626_67 - incomeTax(17626_67), 100);
   near(withdrawalFor(f.level, 0, 0, "uk"), 17626_67, 100);
   assert.equal(withdrawalFor(5000_00, 10400_00, 0, "uk"), 0);
+  // Counting half of it, or none.
+  const counting = (state_share) => forecast(data, { ...p, state_share }, now).mid;
+  assert.equal(counting(5000).phases.at(-1).state, 5200_00);
+  assert.deepEqual(counting(0).phases.map((x) => x.state), [0]);
+  near(counting(0).level, 10000_00, 100);
 });
 
 test("what the pots hold, and warnings", () => {

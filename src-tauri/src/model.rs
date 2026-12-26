@@ -251,6 +251,9 @@ pub struct Pension {
     pub tax_region: String,
     /// State Pension forecast, a week.
     pub state_weekly: i64,
+    /// How much of it to count on: 0 leaves it out of the forecast.
+    #[serde(default = "default_state_share")]
+    pub state_share: i64,
     /// Other pension income a year, such as a final salary pension.
     pub other_income: i64,
     pub other_from_age: u32,
@@ -263,6 +266,10 @@ pub struct Pension {
     /// Yearly growth of the pots after retiring, after charges.
     pub later_growth: i64,
     pub pots: Vec<PensionPot>,
+}
+
+fn default_state_share() -> i64 {
+    10_000
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Zeroize, ZeroizeOnDrop, PartialEq)]
@@ -826,6 +833,7 @@ impl Vault {
         for v in [p.inflation, p.pay_growth, p.later_growth] {
             growth(v)?;
         }
+        share(p.state_share)?;
         if p.pots.len() > 50 {
             return Err("Too many pensions".into());
         }
@@ -1467,6 +1475,7 @@ mod tests {
             salary: 4_500_000,
             tax_region: "uk".into(),
             state_weekly: 24_130,
+            state_share: 10_000,
             other_income: 0,
             other_from_age: 67,
             target_income: 0,
@@ -1527,7 +1536,8 @@ mod tests {
         v.save_mortgages(vec![mortgage(&loan)]).unwrap();
         assert_eq!(v.pension.as_ref().unwrap().pots[0].name, "Work pension");
 
-        let bad: [fn(&mut Pension); 7] = [
+        let bad: [fn(&mut Pension); 8] = [
+            |p| p.state_share = 10_001,
             |p| p.born = "20/05/1985".into(),
             |p| p.last_age = p.retire_age,
             |p| p.salary = -1,
@@ -1553,6 +1563,12 @@ mod tests {
             change(&mut m);
             assert!(v.save_mortgages(vec![m]).is_err());
         }
+
+        // Pensions saved before the share existed count all of it.
+        let mut old = serde_json::to_value(pension("")).unwrap();
+        old.as_object_mut().unwrap().remove("state_share");
+        let old: Pension = serde_json::from_value(old).unwrap();
+        assert_eq!(old.state_share, 10_000);
 
         // They survive the file format, and lose only the link to an account.
         let json = serde_json::to_string(&v).unwrap();

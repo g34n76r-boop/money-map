@@ -18,6 +18,9 @@ export function potValue(data, pot) {
   return (a && valueAt(data, a)) || pot.value;
 }
 
+/** State Pension counted in the forecast, a year. */
+export const statePension = (p) => (p.state_weekly * 52 * p.state_share) / 10000;
+
 /** What goes into a pot each month: { own, employer }. */
 export function paidIn(pot, salary) {
   const pay = pot.paid_by === "band" ? Math.max(0, Math.min(salary, QUALIFYING_TO) - QUALIFYING_FROM) : salary;
@@ -108,7 +111,7 @@ function run(data, p, today, shift) {
   const stateFrom = monthsBetween(born, statePensionDate(born)) - old;
   const otherFrom = p.other_from_age * 12 - old;
   const months = Math.max(0, p.last_age * 12 - old - working);
-  const state = (i) => (working + i >= stateFrom ? p.state_weekly * 52 : 0);
+  const state = (i) => (working + i >= stateFrom ? statePension(p) : 0);
   const other = (i) => (working + i >= otherFrom ? p.other_income : 0);
   const fixed = Array.from({ length: months }, (_, i) => state(i) + other(i));
   const up = monthly(p.later_growth + shift, p.inflation);
