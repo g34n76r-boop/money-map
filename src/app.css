@@ -8,9 +8,7 @@
   --topo: url("/topo-light.svg");
   --g-cash: #0b7fc2; --g-savings: #5a9e3a; --g-equities: #c2397a; --g-funds: #c08200; --g-bonds: #6a4fb3;
   --g-metals: #c4562a; --g-crypto: #0a9484; --g-property: #a0561a; --g-other: #8b918d;
-  /* Gill Sans can't be bundled (commercial licence), so use the computer's own
-     copy when it has one. Cabin is the bundled open lookalike. */
-  font: 16px/1.45 "Gill Sans", "Gill Sans Nova", "Gill Sans MT", "Cabin", system-ui, sans-serif;
+  font: 16px/1.45 "Cabin", system-ui, sans-serif;
   color: var(--ink); background: var(--paper); color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
