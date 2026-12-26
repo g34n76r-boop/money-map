@@ -10,7 +10,7 @@ use tauri_plugin_dialog::DialogExt;
 use zeroize::Zeroizing;
 
 use crate::model::{
-    self, Account, Entry, Expense, Flow, Mortgage, Pension, ScheduleItem, Settings, Vault,
+    self, Account, Entry, Expense, Flow, Loan, Mortgage, Pension, ScheduleItem, Settings, Vault,
 };
 use crate::{now_secs, save_session, storage, AppState, Session};
 
@@ -539,6 +539,11 @@ pub fn save_mortgages(
     mortgages: Vec<Mortgage>,
 ) -> Res<serde_json::Value> {
     mutate(&state, |v| v.save_mortgages(mortgages))
+}
+
+#[tauri::command(async)]
+pub fn save_loans(state: State<'_, AppState>, loans: Vec<Loan>) -> Res<serde_json::Value> {
+    mutate(&state, |v| v.save_loans(loans))
 }
 
 #[tauri::command(async)]

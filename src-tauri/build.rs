@@ -25,6 +25,7 @@ const COMMANDS: &[&str] = &[
     "delete_category",
     "save_pension",
     "save_mortgages",
+    "save_loans",
     "update_settings",
     "change_passphrase",
     "backup_vault",

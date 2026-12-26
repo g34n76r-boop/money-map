@@ -149,16 +149,18 @@ export function checkInStatus(data, today) {
 
 // ---- calculator tabs -------------------------------------------------------
 
-/** Calculator tabs worth offering: the plan has a pension or a mortgage in it,
- *  by name or by type of account, and the tab isn't on yet. Other loans use the
- *  same type as mortgages, so those go by name alone. */
+/** Calculator tabs worth offering: the plan has a pension, a mortgage or
+ *  another loan in it, by name or by type of account, and the tab isn't on yet.
+ *  Mortgages use the same type as other loans, so those go by name. Student
+ *  loans don't count, because what is repaid depends on pay. */
 export function tabOffers(data) {
   const accounts = activeAccounts(data);
-  const headings = data.flows.map((f) => data.categories.find((c) => c.id === f.category_id)?.name ?? "");
-  const named = (re) => [...accounts.map((a) => a.name), ...headings].some((n) => re.test(n));
+  const names = data.flows.map((f) => data.categories.find((c) => c.id === f.category_id)?.name ?? "").concat(accounts.map((a) => a.name));
+  const otherLoan = (n) => !/mortgage|student/i.test(n);
   const found = {
-    pension: accounts.some((a) => a.kind === "pension") || named(/pension|\bsipp\b/i),
-    mortgage: named(/mortgage/i),
+    pension: accounts.some((a) => a.kind === "pension") || names.some((n) => /pension|\bsipp\b/i.test(n)),
+    mortgage: names.some((n) => /mortgage/i.test(n)),
+    loans: accounts.some((a) => a.kind === "loan" && otherLoan(a.name)) || names.some((n) => /\bloan|car finance|\bpcp\b|hire purchase/i.test(n) && otherLoan(n)),
   };
   return Object.keys(found).filter((t) => found[t] && !data.settings[`${t}_tab`]);
 }

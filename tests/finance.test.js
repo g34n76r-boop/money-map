@@ -6,7 +6,7 @@ import * as f from "../src/lib/finance.js";
 import { layout, planTotals } from "../src/lib/sankey.js";
 
 const settings = (every = "monthly", day = 1, done = "2026-01-01") => ({
-  default_currency: "GBP", check_in_every: every, check_in_day: day, setup_completed_on: done, pension_tab: true, mortgage_tab: true,
+  default_currency: "GBP", check_in_every: every, check_in_day: day, setup_completed_on: done, pension_tab: true, mortgage_tab: true, loans_tab: true,
 });
 const account = (id, more = {}) => ({
   id, name: id, kind: "checking", currency: "GBP", opening_balance: 0, archived: false, tracked: true, added_on: "2026-01-01", ...more,
@@ -195,9 +195,11 @@ test("a pension or mortgage in the plan offers its tab", () => {
     settings: on, accounts: accounts.map(([name, kind]) => account(name, { kind })),
     categories: headings.map((name) => ({ id: name, name })), flows: headings.map((id) => ({ category_id: id })),
   });
-  assert.deepEqual(plan([["Current", "checking"], ["Car loan", "loan"]], ["Groceries"]), []);
+  assert.deepEqual(plan([["Current", "checking"], ["Student loan", "loan"]], ["Groceries"]), []);
   assert.deepEqual(plan([["Retirement", "pension"], ["Home mortgage", "loan"]]), ["pension", "mortgage"]);
   assert.deepEqual(plan([["Current", "checking"]], ["State Pension", "Mortgage payment"]), ["pension", "mortgage"]);
   assert.deepEqual(plan([["My SIPP", "investment"]], ["Mortgage"], { pension_tab: true }), ["mortgage"]);
+  assert.deepEqual(plan([["Current", "checking"], ["Van", "loan"]]), ["loans"]);
+  assert.deepEqual(plan([["Current", "checking"]], ["Car finance", "Mortgage"]), ["mortgage", "loans"]);
   assert.deepEqual(plan([["Gossipp", "other"]]), []);
 });

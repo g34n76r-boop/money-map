@@ -7,6 +7,7 @@
   import DataEntry from "./lib/DataEntry.svelte";
   import Graphics from "./lib/Graphics.svelte";
   import Intro from "./lib/Intro.svelte";
+  import Loans from "./lib/Loans.svelte";
   import Mortgage from "./lib/Mortgage.svelte";
   import Pension from "./lib/Pension.svelte";
   import Sankey from "./lib/Sankey.svelte";
@@ -40,7 +41,7 @@
     error = "";
   }
 
-  const extras = $derived([["pension", "Pension"], ["mortgage", "Mortgage"]].filter(([id]) => view?.data.settings[`${id}_tab`]));
+  const extras = $derived([["pension", "Pension"], ["mortgage", "Mortgage"], ["loans", "Loans"]].filter(([id]) => view?.data.settings[`${id}_tab`]));
   const setup = $derived(view && !view.data.settings.setup_completed_on);
   const status = $derived(view ? checkInStatus(view.data, now) : null);
   const entryNote = $derived.by(() => {
@@ -240,6 +241,8 @@
           <Pension {view} onChange={changed} onError={(e) => (error = e)} />
         {:else if tab === "mortgage"}
           <Mortgage {view} onChange={changed} onError={(e) => (error = e)} />
+        {:else if tab === "loans"}
+          <Loans {view} onChange={changed} onError={(e) => (error = e)} />
         {:else}
           <Settings {view} onChange={changed} onError={(e) => (error = e)} onNotice={(n) => (notice = n)} />
         {/if}

@@ -27,6 +27,7 @@ export const api = {
   deleteCategory: (id, moveTo) => invoke("delete_category", { id, moveTo }),
   savePension: (pension) => invoke("save_pension", { pension }),
   saveMortgages: (mortgages) => invoke("save_mortgages", { mortgages }),
+  saveLoans: (loans) => invoke("save_loans", { loans }),
   updateSettings: (settings) => invoke("update_settings", { settings }),
   changePassphrase: (current, next, confirm) =>
     invoke("change_passphrase", { current, new: next, confirm }),

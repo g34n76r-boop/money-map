@@ -1,6 +1,7 @@
 <script>
   import { api, when, errText } from "../api.js";
   import AccountTypes from "./AccountTypes.svelte";
+  import CalculatorTabs from "./CalculatorTabs.svelte";
   import Categories from "./Categories.svelte";
   import ChartColours from "./ChartColours.svelte";
   import CheckInPlan from "./CheckInPlan.svelte";
@@ -25,14 +26,6 @@
     try {
       onChange(await api.updateSettings({ ...view.data.settings, auto_lock_minutes: Number(minutes), default_currency: currency }));
       onNotice("Settings updated.");
-    } catch (err) {
-      onError(errText(err));
-    }
-  }
-
-  async function setTab(key, on) {
-    try {
-      onChange(await api.updateSettings({ ...view.data.settings, [key]: on }));
     } catch (err) {
       onError(errText(err));
     }
@@ -70,15 +63,7 @@
   <h3>Data entry</h3>
   <CheckInPlan {view} {onChange} {onError} />
 </section>
-<section class="card">
-  <h3>Calculator tabs</h3>
-  <p class="chips">
-    {#each [["pension_tab", "Pension calculator"], ["mortgage_tab", "Mortgage calculator"]] as [key, label] (key)}
-      <label class="check"><input type="checkbox" checked={view.data.settings[key]} onchange={(e) => setTab(key, e.currentTarget.checked)} /> {label}</label>
-    {/each}
-  </p>
-  <p class="muted small">Turning a tab off hides it. What you filled in is kept for when you turn it on again.</p>
-</section>
+<section class="card"><CalculatorTabs {view} {onChange} {onError} /></section>
 <section class="card">
   <h3>Appearance</h3>
   <label class="inline">Light or dark mode

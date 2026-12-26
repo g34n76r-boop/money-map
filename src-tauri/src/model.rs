@@ -42,6 +42,9 @@ pub struct Vault {
     /// The loans on the Mortgage tab.
     #[serde(default)]
     pub mortgages: Vec<Mortgage>,
+    /// The other loans, on the Loans tab.
+    #[serde(default)]
+    pub loans: Vec<Loan>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Zeroize, ZeroizeOnDrop, PartialEq)]
@@ -80,6 +83,8 @@ pub struct Settings {
     pub pension_tab: bool,
     #[serde(default)]
     pub mortgage_tab: bool,
+    #[serde(default)]
+    pub loans_tab: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Zeroize, ZeroizeOnDrop, PartialEq)]
@@ -115,6 +120,7 @@ impl Default for Settings {
             totals_marked: true,
             pension_tab: false,
             mortgage_tab: false,
+            loans_tab: false,
         }
     }
 }
@@ -337,6 +343,15 @@ pub struct Mortgage {
     pub property_value: i64,
 }
 
+/// A loan other than a mortgage, such as car finance.
+#[derive(Debug, Clone, Serialize, Deserialize, Zeroize, ZeroizeOnDrop, PartialEq)]
+pub struct Loan {
+    /// Whether the rate is an APR, which includes interest on interest, or a
+    /// plain yearly rate as mortgages use.
+    pub apr: bool,
+    pub details: Mortgage,
+}
+
 pub const ACCOUNT_KINDS: &[&str] = &[
     "checking",
     "cash",
@@ -409,6 +424,7 @@ impl Vault {
             expenses: Vec::new(),
             pension: None,
             mortgages: Vec::new(),
+            loans: Vec::new(),
         };
         v.fill_slots();
         v.add_treats();
@@ -512,7 +528,8 @@ impl Vault {
                 p.account_id.clear();
             }
         }
-        for m in &mut self.mortgages {
+        let loans = self.loans.iter_mut().map(|l| &mut l.details);
+        for m in self.mortgages.iter_mut().chain(loans) {
             if m.account_id == id {
                 m.account_id.clear();
             }
@@ -873,32 +890,48 @@ impl Vault {
             return Err("Too many mortgages".into());
         }
         for m in &mut list {
-            m.name = required_text(&m.name, 60, "Mortgage name")?;
-            m.lender = clean_text(&m.lender, 60, "Lender")?;
-            self.optional_account(&m.account_id)?;
-            if !valid_date(&m.balance_date) || !valid_date(&m.end_date) {
-                return Err("Date must be YYYY-MM-DD".into());
-            }
-            optional_date(&m.rate_until)?;
-            optional_date(&m.overpay_once_on)?;
-            if !["repayment", "interest", "part"].contains(&m.kind.as_str()) {
-                return Err("Choose repayment, interest-only or part and part".into());
-            }
-            for v in [
-                m.balance,
-                m.interest_only,
-                m.payment,
-                m.overpay_monthly,
-                m.overpay_once,
-                m.property_value,
-            ] {
-                plain_amount(v)?;
-            }
-            for v in [m.rate, m.later_rate, m.overpay_allowance, m.early_charge] {
-                share(v)?;
-            }
+            self.check_loan(m)?;
         }
         self.mortgages = list;
+        Ok(())
+    }
+
+    pub fn save_loans(&mut self, mut list: Vec<Loan>) -> Result<(), String> {
+        if list.len() > 50 {
+            return Err("Too many loans".into());
+        }
+        for l in &mut list {
+            self.check_loan(&mut l.details)?;
+        }
+        self.loans = list;
+        Ok(())
+    }
+
+    fn check_loan(&self, m: &mut Mortgage) -> Result<(), String> {
+        m.name = required_text(&m.name, 60, "Loan name")?;
+        m.lender = clean_text(&m.lender, 60, "Lender")?;
+        self.optional_account(&m.account_id)?;
+        if !valid_date(&m.balance_date) || !valid_date(&m.end_date) {
+            return Err("Date must be YYYY-MM-DD".into());
+        }
+        optional_date(&m.rate_until)?;
+        optional_date(&m.overpay_once_on)?;
+        if !["repayment", "interest", "part"].contains(&m.kind.as_str()) {
+            return Err("Choose repayment, interest-only or part and part".into());
+        }
+        for v in [
+            m.balance,
+            m.interest_only,
+            m.payment,
+            m.overpay_monthly,
+            m.overpay_once,
+            m.property_value,
+        ] {
+            plain_amount(v)?;
+        }
+        for v in [m.rate, m.later_rate, m.overpay_allowance, m.early_charge] {
+            share(v)?;
+        }
         Ok(())
     }
 
@@ -1564,6 +1597,15 @@ mod tests {
             assert!(v.save_mortgages(vec![m]).is_err());
         }
 
+        let car = |name: &str| {
+            let mut details = mortgage(&loan);
+            details.name = name.into();
+            Loan { apr: true, details }
+        };
+        v.save_loans(vec![car(" Car "), car("Sofa")]).unwrap();
+        assert_eq!(v.loans[0].details.name, "Car");
+        assert!(v.save_loans(vec![car("")]).is_err());
+
         // Pensions saved before the share existed count all of it.
         let mut old = serde_json::to_value(pension("")).unwrap();
         old.as_object_mut().unwrap().remove("state_share");
@@ -1578,6 +1620,7 @@ mod tests {
         let p = &v.pension.as_ref().unwrap().pots[0];
         assert!(p.account_id.is_empty() && p.value == 5_000_000);
         assert!(v.mortgages[0].account_id.is_empty());
+        assert!(v.loans[0].details.account_id.is_empty());
     }
 
     /// A file written by the first prototype still opens, with nothing lost.
@@ -1596,8 +1639,8 @@ mod tests {
         assert!(v.settings.setup_completed_on.is_empty());
         assert!(v.accounts[0].tracked);
         assert!(v.expenses.is_empty());
-        assert!(!v.settings.pension_tab && !v.settings.mortgage_tab);
-        assert!(v.pension.is_none() && v.mortgages.is_empty());
+        assert!(!v.settings.pension_tab && !v.settings.mortgage_tab && !v.settings.loans_tab);
+        assert!(v.pension.is_none() && v.mortgages.is_empty() && v.loans.is_empty());
         assert!(v.accounts[0].category_id.is_empty());
         assert_eq!(v.categories.len(), TREATS.len());
     }

@@ -31,6 +31,7 @@
     "allow-delete-category",
     "allow-save-pension",
     "allow-save-mortgages",
+    "allow-save-loans",
     "allow-update-settings",
     "allow-change-passphrase",
     "allow-backup-vault",

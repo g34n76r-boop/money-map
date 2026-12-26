@@ -126,6 +126,7 @@ pub fn run() {
             commands::delete_category,
             commands::save_pension,
             commands::save_mortgages,
+            commands::save_loans,
             commands::update_settings,
             commands::change_passphrase,
             commands::backup_vault,

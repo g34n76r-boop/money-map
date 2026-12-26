@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { byYear, laterPayments, mortgagePlan, owed, payment } from "../src/lib/mortgage.js";
+import { byYear, freeLoanAccounts, laterPayments, loanPlan, mortgagePlan, newLoan, owed, payment } from "../src/lib/mortgage.js";
 import { forecast, holdings, paidIn, withdrawalFor } from "../src/lib/pension.js";
 import { addMonths, canTakePension, incomeTax, monthsBetween, statePensionDate } from "../src/lib/uk.js";
 
@@ -174,4 +174,39 @@ test("the balance rolls forward from the date it was right", () => {
   assert.equal(years[0].year, "2027");
   assert.equal(years.at(-1).balance, 0);
   near(years.reduce((t, y) => t + y.repaid, 0), 200000_00);
+});
+
+test("other loans use the APR, as lenders' published examples do", () => {
+  // Lloyds, £10,000 at 8.9% APR, by months; Nationwide, £10,000 at 6.2% APR.
+  for (const [months, monthly] of [[12, 872_46], [24, 454_81], [36, 315_94], [48, 246_75], [60, 205_44]]) near(payment(10000_00, 890, months, true), monthly, 4);
+  near(payment(10000_00, 620, 60, true), 193_47, 3);
+  const car = (more = {}, apr = true) => ({ apr, details: loan({ balance: 10000_00, rate: 890, end_date: "2030-12-26", ...more }) });
+  const plan = loanPlan(data, car(), now);
+  near(plan.payment, 246_75, 4);
+  near(plan.usual.interest, 1844_00, 200);
+  assert.ok(loanPlan(data, car({}, false), now).payment > plan.payment);
+  // Interest-free finance is just the balance divided up.
+  near(loanPlan(data, car({ rate: 0 }), now).payment, 10000_00 / 48);
+  assert.equal(loanPlan(data, car({ rate: 0 }), now).usual.interest, 0);
+});
+
+test("car finance with a balloon payment", () => {
+  // Peugeot: £19,670 at 4.9% APR, 47 payments of £259.01, then £10,403. Spread
+  // over 48 payments here, each is slightly less.
+  const plan = loanPlan(data, { apr: true, details: loan({ balance: 19670_00, rate: 490, end_date: "2030-12-26", kind: "part", interest_only: 10403_00 }) }, now);
+  near(plan.usual.left, 10403_00);
+  assert.ok(plan.payment < 259_01 && plan.payment > 259_01 * 0.97, String(plan.payment));
+});
+
+test("overpaying a loan is free up to £8,000 a year", () => {
+  const plan = (once) => loanPlan(data, { apr: true, details: loan({ balance: 20000_00, rate: 600, end_date: "2030-12-26", early_charge: 100, overpay_once: once }) }, now);
+  assert.equal(plan(8000_00).saved.charge, 0);
+  near(plan(10000_00).saved.charge, 20_00);
+});
+
+test("a new loan links to an account nothing else uses", () => {
+  const accounts = ["a", "b", "c"].map((id) => ({ id, name: id, kind: "loan", currency: "GBP", archived: false }));
+  const d = { ...data, accounts, mortgages: [loan({ account_id: "a" })], loans: [newLoan(now, "x", accounts[1])] };
+  assert.deepEqual(freeLoanAccounts(d).map((a) => a.id), ["c"]);
+  assert.equal(d.loans[0].details.name, "b");
 });

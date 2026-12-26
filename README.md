@@ -38,8 +38,9 @@ amount since the entry before, and adding older entries never counts it twice.
   category, and set a monthly target. This is separate from the cashflow plan
   and does not change account balances.
 
-Two more tabs are off to begin with. Getting Started offers them if your
-cashflow mentions a pension or a mortgage, and Settings can turn them on or off:
+Three more tabs are off to begin with. Getting Started offers them if your
+cashflow mentions a pension, a mortgage or another loan, and Settings can turn
+them on or off:
 
 - **Pension**: enter your pots, contributions, funds, charges and what the funds
   hold, and see what they could pay with the State Pension (all, part or none of it), after tax and in
@@ -48,7 +49,10 @@ cashflow mentions a pension or a mortgage, and Settings can turn them on or off:
 - **Mortgage**: enter your loan and see the payments now and after the rate
   changes, the interest left, and what overpaying would save
 
-Both are estimates, not financial advice. A pot or loan can take its value from
+- **Loans**: the same for all your other loans, such as car finance (including a
+  balloon payment) and personal loans, with their totals
+
+All are estimates, not financial advice. A pot or loan can take its value from
 the latest entry of one of your accounts.
 
 **Data entry** covers one account at a time, with account tabs along the bottom.
