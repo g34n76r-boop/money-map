@@ -28,6 +28,8 @@
     "allow-delete-entry",
     "allow-upsert-expense",
     "allow-delete-expense",
+    "allow-save-category",
+    "allow-delete-category",
     "allow-update-settings",
     "allow-change-passphrase",
     "allow-backup-vault",

@@ -1,6 +1,6 @@
 <script>
   import { api, errText } from "../api.js";
-  import { KINDS, isDebt } from "./finance.js";
+  import { assetCategories, categoryOf, KINDS, isDebt } from "./finance.js";
   import Symbol from "./Symbol.svelte";
 
   // `manage` adds archiving and deleting, for the settings page.
@@ -28,7 +28,7 @@
 
 <div class="scroll">
   <table class="types">
-    <thead><tr><th>Account</th><th>Type</th><th>At each check-in, record</th><th>Main account</th>{#if manage}<th>Tracked</th><th></th>{/if}</tr></thead>
+    <thead><tr><th>Account</th><th>Type</th>{#if manage}<th>Category</th>{/if}<th>At each check-in, record</th><th>Main account</th>{#if manage}<th>Tracked</th><th></th>{/if}</tr></thead>
     <tbody>
       {#each shown as a (a.id)}
         <tr class:archived={a.archived}>
@@ -39,6 +39,17 @@
               {#each Object.entries(KINDS) as [k, info]}<option value={k}>{info.label}</option>{/each}
             </select>
           </td>
+          {#if manage}
+            <td>
+              {#if isDebt(a)}
+                <span class="muted">Not in the chart</span>
+              {:else}
+                <select aria-label="Category of {a.name}" value={categoryOf(view.data, a)} onchange={(e) => save(a, { category_id: e.currentTarget.value === KINDS[a.kind].group ? "" : e.currentTarget.value })}>
+                  {#each assetCategories(view.data) as c (c.id)}<option value={c.id}>{c.name}</option>{/each}
+                </select>
+              {/if}
+            </td>
+          {/if}
           <td>
             {#if isDebt(a)}
               Amount owed
@@ -59,7 +70,7 @@
           {/if}
         </tr>
       {:else}
-        <tr><td colspan="6" class="muted">No tracked accounts yet. Go back a step to add some.</td></tr>
+        <tr><td colspan="7" class="muted">No tracked accounts yet. Go back a step to add some.</td></tr>
       {/each}
     </tbody>
   </table>

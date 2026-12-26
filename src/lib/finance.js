@@ -19,7 +19,8 @@ export const KINDS = {
   loan: { label: "Loan or mortgage", debt: true },
 };
 
-/** Stacking order, bottom to top. The colours are checked in this order. */
+/** The built-in investment categories in stacking order, bottom to top. The
+ *  colours are checked in this order. */
 export const GROUPS = [
   ["cash", "Cash"],
   ["savings", "Savings"],
@@ -31,6 +32,29 @@ export const GROUPS = [
   ["property", "Property"],
   ["other", "Other"],
 ];
+
+/** Investment categories: the built-in ones, with any new names, then the
+ *  user's own just before "Other". [{ id, name, builtIn }] */
+export function assetCategories(data) {
+  const saved = data.categories.filter((c) => c.kind === "asset");
+  const builtIn = GROUPS.map(([id, name]) => ({ id, name: saved.find((c) => c.id === id)?.name ?? name, builtIn: true }));
+  const own = saved.filter((c) => !GROUPS.some(([id]) => id === c.id)).map(({ id, name, slot }) => ({ id, name, slot, builtIn: false }));
+  return [...builtIn.slice(0, -1), ...own, builtIn.at(-1)];
+}
+
+/** The id of an account's investment category: the chosen one, or its kind's. */
+export const categoryOf = (data, account) =>
+  (account.category_id && assetCategories(data).find((c) => c.id === account.category_id)?.id) || (KINDS[account.kind]?.group ?? "other");
+
+/** What to call an account's type beside its name. The kind is usually the more
+ *  exact of the two, but a category the user chose or renamed comes first. */
+export function typeLabel(data, account) {
+  const kind = KINDS[account.kind];
+  if (!kind || kind.debt) return kind?.label;
+  const name = assetCategories(data).find((c) => c.id === categoryOf(data, account)).name;
+  const standard = GROUPS.find(([id]) => id === kind.group)[1];
+  return account.category_id || kind.label === standard ? name : kind.label;
+}
 
 export const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 export const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -169,14 +193,14 @@ export function diversification(data, today) {
     if (month > today.slice(0, 7)) break;
     const values = {};
     for (const a of accounts) {
-      const g = KINDS[a.kind]?.group ?? "other";
+      const g = categoryOf(data, a);
       // An overdrawn account can't be a slice of a whole, so it counts as nil.
       values[g] = (values[g] ?? 0) + Math.max(0, valueAt(data, a, `${month}-31`) ?? 0);
     }
     rows.push({ month, values, total: Object.values(values).reduce((s, v) => s + v, 0) });
     if (++m > 12) (m = 1), y++;
   }
-  return { groups: GROUPS.filter(([g]) => rows.some((r) => r.values[g] > 0)), rows };
+  return { groups: assetCategories(data).filter((c) => rows.some((r) => r.values[c.id] > 0)), rows };
 }
 
 // ---- schedule --------------------------------------------------------------
@@ -207,9 +231,6 @@ export function tickStep(max, n = 4) {
 
 // ---- non-essential spending --------------------------------------------------
 
-/** Offered before the user has made any categories of their own. */
-export const TREATS = ["Tech", "Travel", "Video games", "Clothing", "Eating out", "Hobbies", "Books and music", "Gifts"];
-
 /** Colours available for categories; any more are drawn together as "Other". */
 export const SLOTS = 8;
 
@@ -232,7 +253,7 @@ export function spendingByCategory(data, period, today) {
   const total = sumAmounts(list);
   const treats = data.categories.filter((c) => c.kind === "treat");
   const rows = treats
-    .map((c, i) => ({ id: c.id, name: c.name, want: i % SLOTS, amount: sumAmounts(list.filter((x) => x.category_id === c.id)) }))
+    .map((c, i) => ({ id: c.id, name: c.name, want: (c.slot ?? i) % SLOTS, amount: sumAmounts(list.filter((x) => x.category_id === c.id)) }))
     .filter((r) => r.amount > 0)
     .sort((a, b) => b.amount - a.amount);
   const free = new Set(Array.from({ length: SLOTS }, (_, i) => i));

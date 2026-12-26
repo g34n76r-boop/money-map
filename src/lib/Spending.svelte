@@ -1,17 +1,17 @@
 <script>
   // Records non-essential purchases one at a time.
   import { api, money, centsToInput, errText, niceDate, today } from "../api.js";
-  import { parseAmount, TREATS } from "./finance.js";
+  import { parseAmount } from "./finance.js";
   import TargetNote from "./TargetNote.svelte";
 
-  let { view, onChange, onError } = $props();
+  let { view, onChange, onError, onManage } = $props();
 
   const PAGE = 50;
   const now = today();
   const data = $derived(view.data);
   const cur = $derived(data.settings.default_currency);
   const mine = $derived(data.categories.filter((c) => c.kind === "treat"));
-  const names = $derived([...mine.map((c) => c.name), ...TREATS.filter((t) => !mine.some((c) => c.name.toLowerCase() === t.toLowerCase()))]);
+  const names = $derived(mine.map((c) => c.name));
   const nameOf = (id) => mine.find((c) => c.id === id)?.name ?? "";
 
   const blank = (date = now) => ({ id: "", date, item: "", category: "", amount: "" });
@@ -87,6 +87,7 @@
   <p class="chips below"><span class="muted small">Categories:</span>
     {#each names as n (n)}<button type="button" class="chip" class:on={form.category === n} onclick={() => (form.category = n)}>{n}</button>{/each}
     <span class="muted small">or type a new one</span>
+    <button type="button" class="link small" onclick={onManage}>Change categories</button>
   </p>
 </form>
 

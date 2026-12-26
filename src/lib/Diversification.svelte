@@ -1,6 +1,7 @@
 <script>
   // What you own by type over time, stacked, as areas or columns.
   import { money, moneyShort } from "../api.js";
+  import { assetColour } from "./colours.js";
   import { diversification, MONTHS, tickStep } from "./finance.js";
 
   let { data, today } = $props();
@@ -27,7 +28,7 @@
   // [from, to] of each group in each month.
   const stack = $derived.by(() => {
     const base = rows.map(() => 0);
-    return chart.groups.map(([g, name]) => ({
+    return chart.groups.map(({ id: g, name }) => ({
       g,
       name,
       spans: rows.map((r, i) => {
@@ -79,10 +80,10 @@
       {/each}
       {#each stack as s (s.g)}
         {#if kind === "area"}
-          <path class="slice g-{s.g}" d={area(s.spans)} />
+          <path class="slice cat" style:--slice={assetColour(data, s.g)} d={area(s.spans)} />
         {:else}
           {#each s.spans as [a, b], i}
-            {#if b > a}<rect class="slice g-{s.g}" x={x(i) - bar / 2} width={bar} y={y(b)} height={y(a) - y(b)} />{/if}
+            {#if b > a}<rect class="slice cat" style:--slice={assetColour(data, s.g)} x={x(i) - bar / 2} width={bar} y={y(b)} height={y(a) - y(b)} />{/if}
           {/each}
         {/if}
       {/each}
@@ -97,14 +98,14 @@
       {@const r = rows[hover]}
       <div class="tip" class:flip={x(hover) > width / 2} style:left="{x(hover)}px">
         <strong>{label(r)}: {money(r.total, cur)}</strong>
-        {#each [...chart.groups].reverse() as [g, name] (g)}
-          {#if r.values[g]}<span><i class="key g-{g}"></i>{name} <b>{money(r.values[g], cur)}</b></span>{/if}
+        {#each [...chart.groups].reverse() as { id: g, name } (g)}
+          {#if r.values[g]}<span><i class="key cat" style:--slice={assetColour(data, g)}></i>{name} <b>{money(r.values[g], cur)}</b></span>{/if}
         {/each}
       </div>
     {/if}
     <ul class="legend">
-      {#each chart.groups as [g, name] (g)}
-        <li><i class="key g-{g}"></i>{name} <span class="muted">{latest.total ? Math.round(((latest.values[g] ?? 0) / latest.total) * 100) : 0}%</span></li>
+      {#each chart.groups as { id: g, name } (g)}
+        <li><i class="key cat" style:--slice={assetColour(data, g)}></i>{name} <span class="muted">{latest.total ? Math.round(((latest.values[g] ?? 0) / latest.total) * 100) : 0}%</span></li>
       {/each}
     </ul>
   {/if}

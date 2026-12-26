@@ -24,6 +24,8 @@ export const api = {
   deleteEntry: (id) => invoke("delete_entry", { id }),
   upsertExpense: (expense) => invoke("upsert_expense", { expense }),
   deleteExpense: (id) => invoke("delete_expense", { id }),
+  saveCategory: (category) => invoke("save_category", { category }),
+  deleteCategory: (id, moveTo) => invoke("delete_category", { id, moveTo }),
   updateSettings: (settings) => invoke("update_settings", { settings }),
   changePassphrase: (current, next, confirm) =>
     invoke("change_passphrase", { current, new: next, confirm }),

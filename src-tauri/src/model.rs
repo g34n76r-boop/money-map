@@ -61,6 +61,10 @@ pub struct Settings {
     /// Chart colours the user picked. Anything not listed keeps the app's own.
     #[serde(default)]
     pub chart_colours: Vec<ChartColour>,
+    /// Whether the starting spending categories have been added, so that ones
+    /// the user removes stay removed.
+    #[serde(default)]
+    pub treats_added: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Zeroize, ZeroizeOnDrop, PartialEq)]
@@ -92,6 +96,7 @@ impl Default for Settings {
             setup_completed_on: String::new(),
             spending_target: 0,
             chart_colours: Vec::new(),
+            treats_added: false,
         }
     }
 }
@@ -118,14 +123,23 @@ pub struct Account {
     /// YYYY-MM-DD, or empty for accounts made by format 1.
     #[serde(default)]
     pub added_on: String,
+    /// The investment category chosen for it. Empty to go by its kind.
+    #[serde(default)]
+    pub category_id: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Zeroize, ZeroizeOnDrop, PartialEq)]
 pub struct Category {
     pub id: String,
     pub name: String,
-    /// income or expense for cashflow headings, treat for non-essentials.
+    /// income or expense for cashflow headings, treat for non-essentials, or
+    /// asset for investment categories. The built-in investment categories are
+    /// listed here only once renamed, with their id from ASSET_CATEGORIES.
     pub kind: String,
+    /// Picks its starting chart colour. Kept with the category so that
+    /// removing one doesn't recolour the rest. None in older files.
+    #[serde(default)]
+    pub slot: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Zeroize, ZeroizeOnDrop, PartialEq)]
@@ -215,6 +229,29 @@ pub const ACCOUNT_KINDS: &[&str] = &[
     "credit",
     "loan",
 ];
+/// Built-in investment categories, as in GROUPS in `src/lib/finance.js`.
+pub const ASSET_CATEGORIES: &[(&str, &str)] = &[
+    ("cash", "Cash"),
+    ("savings", "Savings"),
+    ("equities", "Equities"),
+    ("funds", "Funds and pensions"),
+    ("bonds", "Bonds"),
+    ("metals", "Metals"),
+    ("crypto", "Crypto"),
+    ("property", "Property"),
+    ("other", "Other"),
+];
+/// Spending categories to start from.
+const TREATS: &[&str] = &[
+    "Tech",
+    "Travel",
+    "Video games",
+    "Clothing",
+    "Eating out",
+    "Hobbies",
+    "Books and music",
+    "Gifts",
+];
 pub const FLOW_KINDS: &[&str] = &["income", "spending", "transfer"];
 
 impl Vault {
@@ -223,8 +260,9 @@ impl Vault {
             id: new_id(),
             name: name.into(),
             kind: kind.into(),
+            slot: None,
         };
-        Self {
+        let mut v = Self {
             format_version: FORMAT_VERSION,
             created_at: now,
             saved_at: 0,
@@ -246,13 +284,49 @@ impl Vault {
             schedule: Vec::new(),
             entries: Vec::new(),
             expenses: Vec::new(),
+        };
+        v.fill_slots();
+        v.add_treats();
+        v
+    }
+
+    /// The lowest colour slot no category of this kind has.
+    fn free_slot(&self, kind: &str) -> Option<u32> {
+        (0..).find(|n| {
+            !self
+                .categories
+                .iter()
+                .any(|c| c.kind == kind && c.slot == Some(*n))
+        })
+    }
+
+    fn fill_slots(&mut self) {
+        for i in 0..self.categories.len() {
+            let c = &self.categories[i];
+            // Built-in investment categories have colours of their own.
+            let built_in = ASSET_CATEGORIES.iter().any(|(b, _)| *b == c.id);
+            if c.slot.is_none() && !built_in {
+                self.categories[i].slot = self.free_slot(&c.kind);
+            }
         }
+    }
+
+    fn add_treats(&mut self) {
+        for name in TREATS {
+            // Finds one the user already made, or adds it.
+            let _ = self.category(name, "treat", "Category");
+        }
+        self.settings.treats_added = true;
     }
 
     /// Bring a vault read from an older file up to the current format. The
     /// new fields have already been filled with defaults by serde.
     pub fn upgrade(&mut self) {
         self.format_version = FORMAT_VERSION;
+        self.fill_slots();
+        if !self.settings.treats_added {
+            self.add_treats();
+        }
     }
 
     fn has_account(&self, id: &str) -> bool {
@@ -265,6 +339,9 @@ impl Vault {
         a.name = required_text(&a.name, 80, "Account name")?;
         if !ACCOUNT_KINDS.contains(&a.kind.as_str()) {
             return Err("Unknown account type".into());
+        }
+        if !a.category_id.is_empty() && !self.has_asset_category(&a.category_id) {
+            return Err("Choose a category from the list".into());
         }
         if let Some(old) = self.accounts.iter().find(|x| x.id == a.id) {
             a.currency = old.currency.clone();
@@ -362,8 +439,100 @@ impl Vault {
             id: id.clone(),
             name,
             kind: kind.into(),
+            slot: self.free_slot(kind),
         });
         Ok(id)
+    }
+
+    fn has_asset_category(&self, id: &str) -> bool {
+        ASSET_CATEGORIES.iter().any(|(i, _)| *i == id)
+            || self
+                .categories
+                .iter()
+                .any(|c| c.kind == "asset" && c.id == id)
+    }
+
+    /// Add an investment (asset) or spending (treat) category, or rename one.
+    pub fn save_category(&mut self, id: &str, name: &str, kind: &str) -> Result<(), String> {
+        if kind != "asset" && kind != "treat" {
+            return Err("Unknown kind of category".into());
+        }
+        let name = required_text(name, 60, "Category")?;
+        let built_in = |i: &str| kind == "asset" && ASSET_CATEGORIES.iter().any(|(b, _)| *b == i);
+        let listed = |i: &str| self.categories.iter().any(|c| c.kind == kind && c.id == i);
+        if !id.is_empty() && !built_in(id) && !listed(id) {
+            return Err("That category no longer exists".into());
+        }
+        let same = |n: &str| n.to_lowercase() == name.to_lowercase();
+        let taken = self
+            .categories
+            .iter()
+            .any(|c| c.kind == kind && c.id != id && same(&c.name))
+            || (kind == "asset"
+                && ASSET_CATEGORIES
+                    .iter()
+                    .any(|(b, n)| *b != id && !listed(b) && same(n)));
+        if taken {
+            return Err(format!("You already have a category called {name}"));
+        }
+        if let Some(c) = self
+            .categories
+            .iter_mut()
+            .find(|c| c.kind == kind && c.id == id)
+        {
+            c.name = name;
+        } else {
+            self.categories.push(Category {
+                id: if id.is_empty() { new_id() } else { id.into() },
+                name,
+                kind: kind.into(),
+                slot: if id.is_empty() {
+                    self.free_slot(kind)
+                } else {
+                    None
+                },
+            });
+        }
+        Ok(())
+    }
+
+    /// Remove an investment or spending category, moving whatever is in it to
+    /// `move_to`. Built-in investment categories always stay.
+    pub fn delete_category(&mut self, id: &str, move_to: &str) -> Result<(), String> {
+        let Some(kind) = self
+            .categories
+            .iter()
+            .find(|c| c.id == id && (c.kind == "asset" || c.kind == "treat"))
+            .map(|c| c.kind.clone())
+        else {
+            return Err("That category no longer exists".into());
+        };
+        if ASSET_CATEGORIES.iter().any(|(b, _)| *b == id) {
+            return Err("This category can be renamed but not removed".into());
+        }
+        let target_ok = move_to != id
+            && if kind == "asset" {
+                self.has_asset_category(move_to)
+            } else {
+                self.categories
+                    .iter()
+                    .any(|c| c.kind == "treat" && c.id == move_to)
+            };
+        let used = self.accounts.iter().any(|a| a.category_id == id)
+            || self.expenses.iter().any(|x| x.category_id == id);
+        if used && !target_ok {
+            return Err("Choose a category to move its records to".into());
+        }
+        for a in self.accounts.iter_mut().filter(|a| a.category_id == id) {
+            a.category_id = move_to.into();
+        }
+        for x in self.expenses.iter_mut().filter(|x| x.category_id == id) {
+            x.category_id = move_to.into();
+        }
+        let colour = format!("{}-{id}", if kind == "asset" { "own" } else { "pie" });
+        self.settings.chart_colours.retain(|c| c.key != colour);
+        self.categories.retain(|c| c.id != id);
+        Ok(())
     }
 
     /// Whether transfers other than `skip` lead from one account to another.
@@ -666,6 +835,7 @@ mod tests {
             track_returns: false,
             main: true,
             added_on: "2026-01-01".into(),
+            category_id: String::new(),
         }
     }
 
@@ -846,18 +1016,85 @@ mod tests {
         };
         v.upsert_expense(x("2026-02-01", 5000), "Tech").unwrap();
         v.upsert_expense(x("2026-01-01", 900), "tech ").unwrap();
-        assert_eq!(v.categories.len(), before + 1);
+        assert_eq!(v.categories.len(), before, "Tech is there to start with");
         assert_eq!(v.expenses[0].date, "2026-01-01");
         assert_eq!(v.expenses[0].item, "Headphones");
         // Same name as a cashflow heading, but kept apart from it.
         v.upsert_expense(x("2026-01-02", 1), "Transport").unwrap();
-        assert_eq!(v.categories.len(), before + 2);
+        assert_eq!(v.categories.len(), before + 1);
         assert!(v.upsert_expense(x("2026-01-01", 0), "Tech").is_err());
         assert!(v.upsert_expense(x("2026-01-01", 5), " ").is_err());
         assert!(v.upsert_expense(x("1 May", 5), "Tech").is_err());
         let id = v.expenses[0].id.clone();
         v.delete_expense(&id);
         assert_eq!(v.expenses.len(), 2);
+    }
+
+    #[test]
+    fn categories_can_be_renamed_and_removed() {
+        let (mut v, _) = vault_with(&["A"]);
+        let find = |v: &Vault, name: &str| {
+            let c = v
+                .categories
+                .iter()
+                .find(|c| c.name == name && c.kind != "expense");
+            c.map(|c| c.id.clone()).unwrap_or_default()
+        };
+        // Spending: rename, refuse a duplicate, then move the records out.
+        let x = Expense {
+            id: String::new(),
+            date: "2026-01-01".into(),
+            item: "Cable".into(),
+            category_id: String::new(),
+            amount: 5,
+        };
+        v.upsert_expense(x, "Tech").unwrap();
+        let (tech, gifts) = (find(&v, "Tech"), find(&v, "Gifts"));
+        v.save_category(&tech, " Gadgets ", "treat").unwrap();
+        assert_eq!(find(&v, "Gadgets"), tech);
+        assert!(v.save_category(&tech, "gifts", "treat").is_err());
+        assert!(v.save_category("", "Gadgets", "treat").is_err());
+        assert!(v.save_category("nope", "New", "treat").is_err());
+        assert!(v.save_category("", "New", "income").is_err());
+        v.settings.chart_colours.push(ChartColour {
+            key: format!("pie-{tech}"),
+            colour: "#123456".into(),
+        });
+        for bad in ["", tech.as_str(), "nope", "cash"] {
+            assert!(v.delete_category(&tech, bad).is_err());
+        }
+        let slot = |v: &Vault, id: &str| v.categories.iter().find(|c| c.id == id).unwrap().slot;
+        assert_eq!((slot(&v, &tech), slot(&v, &gifts)), (Some(0), Some(7)));
+        v.delete_category(&tech, &gifts).unwrap();
+        assert_eq!(slot(&v, &gifts), Some(7));
+        v.save_category("", "Garden", "treat").unwrap();
+        assert_eq!(slot(&v, &find(&v, "Garden")), Some(0));
+        assert_eq!(v.expenses[0].category_id, gifts);
+        assert!(v.settings.chart_colours.is_empty());
+        // Removed starting categories don't come back on the next open.
+        v.upgrade();
+        assert!(find(&v, "Tech").is_empty());
+
+        // Investments: built-in ones can be renamed but not removed.
+        v.save_category("crypto", "Coins", "asset").unwrap();
+        assert_eq!(find(&v, "Coins"), "crypto");
+        assert!(v.delete_category("crypto", "cash").is_err());
+        assert!(v.save_category("", "Savings", "asset").is_err());
+        v.save_category("", "Crypto", "asset").unwrap();
+        v.save_category("", "Rainy day", "asset").unwrap();
+        let rainy = find(&v, "Rainy day");
+        let mut a = v.accounts[0].clone();
+        a.category_id = gifts;
+        assert!(v.upsert_account(a.clone()).is_err());
+        a.category_id = rainy.clone();
+        v.upsert_account(a).unwrap();
+        assert!(v.delete_category(&rainy, "").is_err());
+        v.delete_category(&rainy, "savings").unwrap();
+        assert_eq!(v.accounts[0].category_id, "savings");
+        // Cashflow headings are not touched from here.
+        let housing = v.categories.iter().find(|c| c.name == "Housing").unwrap();
+        let housing = housing.id.clone();
+        assert!(v.delete_category(&housing, "").is_err());
     }
 
     /// A file written by the first prototype still opens, with nothing lost.
@@ -876,5 +1113,7 @@ mod tests {
         assert!(v.settings.setup_completed_on.is_empty());
         assert!(v.accounts[0].tracked);
         assert!(v.expenses.is_empty());
+        assert!(v.accounts[0].category_id.is_empty());
+        assert_eq!(v.categories.len(), TREATS.len());
     }
 }

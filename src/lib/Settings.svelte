@@ -1,6 +1,7 @@
 <script>
   import { api, when, errText } from "../api.js";
   import AccountTypes from "./AccountTypes.svelte";
+  import Categories from "./Categories.svelte";
   import ChartColours from "./ChartColours.svelte";
   import CheckInPlan from "./CheckInPlan.svelte";
   import Strength from "./Strength.svelte";
@@ -52,10 +53,11 @@
 </script>
 
 <h1>Settings</h1>
-<section class="card">
+<section class="card" id="accounts">
   <h3>Accounts</h3>
   <AccountTypes {view} {onChange} {onError} manage />
 </section>
+<div id="categories"><Categories {view} {onChange} {onError} /></div>
 <section class="card">
   <h3>Data entry</h3>
   <CheckInPlan {view} {onChange} {onError} />

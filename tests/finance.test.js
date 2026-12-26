@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { chartColours, withColour } from "../src/lib/colours.js";
+import { assetColour, chartColours, withColour } from "../src/lib/colours.js";
 import * as f from "../src/lib/finance.js";
 import { layout, planTotals } from "../src/lib/sankey.js";
 
@@ -64,7 +64,7 @@ test("diversification carries values forward and leaves out debts", () => {
   });
   const d = f.diversification(v, "2026-03-20");
   assert.deepEqual(d.rows.map((r) => r.total), [100, 400, 350]);
-  assert.deepEqual(d.groups.map(([g]) => g), ["cash", "equities"]);
+  assert.deepEqual(d.groups.map((g) => g.id), ["cash", "equities"]);
 });
 
 test("values from the first prototype still count", () => {
@@ -147,5 +147,28 @@ test("chart colours can be changed one at a time", () => {
 
 test("every chart colour on offer is used by the stylesheet", () => {
   const css = readFileSync(new URL("../src/app.css", import.meta.url), "utf8");
-  for (const { key, base } of chartColours({ categories: [] }).flatMap((c) => c.items)) assert.ok(css.includes(`var(--c-${key}, var(${base}))`), key);
+  for (const { key, base } of chartColours({ categories: [] }).flatMap((c) => c.items)) {
+    // What you own sets its colours on each slice instead.
+    if (!key.startsWith("own-")) assert.ok(css.includes(`var(--c-${key}, var(${base}))`), key);
+    assert.equal(css.split(`${base}: #`).length, 3, `${base} in light and dark`);
+  }
+});
+
+test("accounts follow their investment category", () => {
+  const v = vault({
+    accounts: [account("p", { kind: "pension" }), account("g", { kind: "metals", category_id: "own1" }), account("x", { kind: "crypto", category_id: "gone" })],
+    categories: [{ id: "own1", name: "Rainy day", kind: "asset" }, { id: "crypto", name: "Coins", kind: "asset" }],
+    entries: ["p", "g", "x"].map((id) => entry(id, "2026-03-01", 100)),
+  });
+  assert.deepEqual(v.accounts.map((a) => f.categoryOf(v, a)), ["funds", "own1", "crypto"]);
+  assert.deepEqual(v.accounts.map((a) => f.typeLabel(v, a)), ["Pension", "Rainy day", "Coins"]);
+  assert.equal(f.typeLabel(v, account("l", { kind: "loan" })), "Loan or mortgage");
+  assert.deepEqual(f.assetCategories(v).slice(-3).map((c) => c.name), ["Property", "Rainy day", "Other"]);
+  assert.deepEqual(f.diversification(v, "2026-03-20").groups.map((g) => g.name), ["Funds and pensions", "Coins", "Rainy day"]);
+  assert.equal(assetColour(v, "own1"), "var(--c-own-own1, var(--g-own-1))");
+});
+
+test("the backend has the same built-in investment categories", () => {
+  const rust = readFileSync(new URL("../src-tauri/src/model.rs", import.meta.url), "utf8").match(/ASSET_CATEGORIES: [^=]*= &\[([^;]*)\];/)[1];
+  assert.deepEqual([...rust.matchAll(/\("(.*?)", "(.*?)"\)/g)].map((m) => [m[1], m[2]]), f.GROUPS);
 });

@@ -1,6 +1,6 @@
 <script>
   import { money, niceDate, today, tone } from "../api.js";
-  import { activeAccounts, addDays, entriesFor, isDebt, KINDS, returns, valueAt } from "./finance.js";
+  import { activeAccounts, addDays, entriesFor, isDebt, returns, typeLabel, valueAt } from "./finance.js";
   import Diversification from "./Diversification.svelte";
   import SpendingLine from "./SpendingLine.svelte";
   import SpendingPie from "./SpendingPie.svelte";
@@ -60,7 +60,7 @@
       <tbody>
         {#each rows as r (r.a.id)}
           <tr>
-            <td><span class="with-symbol"><Symbol name={r.a.kind} /><span>{r.a.name}{#if KINDS[r.a.kind]?.label !== r.a.name}<small class="muted">{KINDS[r.a.kind]?.label}</small>{/if}</span></span></td>
+            <td><span class="with-symbol"><Symbol name={r.a.kind} /><span>{r.a.name}{#if typeLabel(data, r.a) !== r.a.name}<small class="muted">{typeLabel(data, r.a)}</small>{/if}</span></span></td>
             <td class="num">{r.ret ? money(r.ret.paidIn, r.a.currency) : ""}</td>
             <td class="num">{r.ret?.withdrawn ? money(r.ret.withdrawn, r.a.currency) : ""}</td>
             <td class="num" class:neg={r.value < 0}><strong>{money(r.value, r.a.currency)}</strong></td>

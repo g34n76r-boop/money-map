@@ -1,7 +1,7 @@
 <script>
   import { untrack } from "svelte";
   import { api, money, centsToInput, errText, niceDate, plural, today, tone } from "../api.js";
-  import { checkInStatus, entriesFor, isDebt, KINDS, parseAmount, returns, trackedAccounts, valueAt } from "./finance.js";
+  import { checkInStatus, entriesFor, isDebt, parseAmount, returns, trackedAccounts, typeLabel, valueAt } from "./finance.js";
   import Symbol from "./Symbol.svelte";
 
   let { view, onChange, onError, onClose } = $props();
@@ -146,7 +146,7 @@
   {:else if account}
     <div class="entry-body">
       <form class="card" onsubmit={save} autocomplete="off">
-        <h2 class="with-symbol"><Symbol name={account.kind} size={26} /> {account.name} {#if KINDS[account.kind]?.label !== account.name}<span class="tag">{KINDS[account.kind]?.label}</span>{/if}</h2>
+        <h2 class="with-symbol"><Symbol name={account.kind} size={26} /> {account.name} {#if typeLabel(data, account) !== account.name}<span class="tag">{typeLabel(data, account)}</span>{/if}</h2>
 
         <label>Date
           <input type="date" value={draft.date} max={now} onchange={(e) => e.currentTarget.value && load(e.currentTarget.value)} required />

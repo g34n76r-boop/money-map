@@ -310,6 +310,8 @@ pub struct AccountInput {
     main: bool,
     /// Used only for a new account.
     added_on: String,
+    #[serde(default)]
+    category_id: String,
 }
 
 #[tauri::command(async)]
@@ -326,6 +328,7 @@ pub fn upsert_account(state: State<'_, AppState>, account: AccountInput) -> Res<
             track_returns: account.track_returns,
             main: account.main,
             added_on: account.added_on,
+            category_id: account.category_id,
         })
     })
 }
@@ -491,6 +494,32 @@ pub fn delete_expense(state: State<'_, AppState>, id: String) -> Res<serde_json:
         v.delete_expense(&id);
         Ok(())
     })
+}
+
+#[derive(Deserialize)]
+pub struct CategoryInput {
+    id: String,
+    name: String,
+    kind: String,
+}
+
+#[tauri::command(async)]
+pub fn save_category(
+    state: State<'_, AppState>,
+    category: CategoryInput,
+) -> Res<serde_json::Value> {
+    mutate(&state, |v| {
+        v.save_category(&category.id, &category.name, &category.kind)
+    })
+}
+
+#[tauri::command(async)]
+pub fn delete_category(
+    state: State<'_, AppState>,
+    id: String,
+    move_to: String,
+) -> Res<serde_json::Value> {
+    mutate(&state, |v| v.delete_category(&id, &move_to))
 }
 
 #[tauri::command(async)]

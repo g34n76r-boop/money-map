@@ -115,7 +115,10 @@ setting until you use the switch on the title page or in the top bar, or choose
 one in Settings. The app icon is one design for both:
 `npx tauri icon docs/app-icon.svg` rebuilds it.
 
-Every chart colour can be changed in Settings. `src/lib/colours.js` lists them, and
+Investment and spending categories can be renamed, added and removed in Settings;
+removing one that is in use moves its accounts or expenses to another.
+
+Every chart colour can be changed there too. `src/lib/colours.js` lists them, and
 the choices are kept in the encrypted file.
 
 The style is inspired by printed walking maps. The symbols are original, and the

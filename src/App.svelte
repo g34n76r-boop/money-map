@@ -1,5 +1,5 @@
 <script>
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { api, when, errText, plural, today } from "./api.js";
   import { checkInStatus } from "./lib/finance.js";
   import Brand from "./lib/Brand.svelte";
@@ -53,6 +53,12 @@
     editingPlan = false;
     notice = "";
     window.scrollTo(0, 0);
+  }
+
+  async function manageCategories() {
+    open("settings");
+    await tick();
+    document.getElementById("categories")?.scrollIntoView();
   }
 
   // Every change comes back as the new view; save a few seconds later.
@@ -226,7 +232,7 @@
         {:else if tab === "schedule"}
           <ScheduleEditor {view} onChange={changed} onError={(e) => (error = e)} />
         {:else if tab === "spending"}
-          <Spending {view} onChange={changed} onError={(e) => (error = e)} />
+          <Spending {view} onChange={changed} onError={(e) => (error = e)} onManage={manageCategories} />
         {:else}
           <Settings {view} onChange={changed} onError={(e) => (error = e)} onNotice={(n) => (notice = n)} />
         {/if}

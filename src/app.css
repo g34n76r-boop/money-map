@@ -8,6 +8,7 @@
   --topo: url("/topo-light.svg");
   --g-cash: #0b7fc2; --g-savings: #5a9e3a; --g-equities: #c2397a; --g-funds: #c08200; --g-bonds: #6a4fb3;
   --g-metals: #c4562a; --g-crypto: #0a9484; --g-property: #a0561a; --g-other: #8b918d;
+  --g-own-1: #3d4fa0; --g-own-2: #84860f; --g-own-3: #8c2f6b;
   font: 16px/1.45 "Cabin", system-ui, sans-serif;
   color: var(--ink); background: var(--paper); color-scheme: light;
 }
@@ -21,6 +22,7 @@
   --topo: url("/topo-dark.svg");
   --g-cash: #3b98d8; --g-savings: #5fa53f; --g-equities: #d9568f; --g-funds: #b98410; --g-bonds: #8b74d6;
   --g-metals: #d4693c; --g-crypto: #1f9e8e; --g-property: #b5672a; --g-other: #7f8883;
+  --g-own-1: #7086dc; --g-own-2: #989a2a; --g-own-3: #b8508f;
 }
 html { scroll-padding: 20px 0 60px; }
 * { box-sizing: border-box; }
@@ -209,13 +211,7 @@ table.types { background: var(--panel); }
 .key.income { background: var(--c-flow-in, var(--in)); } .key.account { background: var(--c-flow-account, var(--g-cash)); } .key.spending { background: var(--c-flow-out, var(--out)); }
 .key.bar-in { background: var(--c-month-in, var(--in)); } .key.bar-out { background: var(--c-month-out, var(--out)); }
 .key.line { height: 0; border-top: 2px solid var(--c-month-total, var(--ink)); border-radius: 0; vertical-align: 4px; }
-.g-cash { fill: var(--c-own-cash, var(--g-cash)); } .g-savings { fill: var(--c-own-savings, var(--g-savings)); } .g-equities { fill: var(--c-own-equities, var(--g-equities)); }
-.g-funds { fill: var(--c-own-funds, var(--g-funds)); } .g-bonds { fill: var(--c-own-bonds, var(--g-bonds)); } .g-metals { fill: var(--c-own-metals, var(--g-metals)); }
-.g-crypto { fill: var(--c-own-crypto, var(--g-crypto)); } .g-property { fill: var(--c-own-property, var(--g-property)); } .g-other { fill: var(--c-own-other, var(--g-other)); }
-.key.g-cash { background: var(--c-own-cash, var(--g-cash)); } .key.g-savings { background: var(--c-own-savings, var(--g-savings)); } .key.g-equities { background: var(--c-own-equities, var(--g-equities)); }
-.key.g-funds { background: var(--c-own-funds, var(--g-funds)); } .key.g-bonds { background: var(--c-own-bonds, var(--g-bonds)); } .key.g-metals { background: var(--c-own-metals, var(--g-metals)); }
-.key.g-crypto { background: var(--c-own-crypto, var(--g-crypto)); } .key.g-property { background: var(--c-own-property, var(--g-property)); } .key.g-other { background: var(--c-own-other, var(--g-other)); }
-/* Spending categories: --slice is set on each one. */
+/* Slices of what you own and of spending: --slice is set on each one. */
 .cat { fill: var(--slice); } .key.cat { background: var(--slice); }
 .tip { position: absolute; top: 12px; margin-left: 12px; padding: 9px 13px; background: var(--panel); border: 1px solid var(--muted); border-radius: 3px; font-size: 14px; pointer-events: none; white-space: nowrap; z-index: 1; }
 .tip.flip { transform: translateX(-100%); margin-left: -12px; }
@@ -230,6 +226,14 @@ table.types { background: var(--panel); }
 .key.trend-key { height: 0; border-top: 2px solid var(--c-line-spent, var(--g-cash)); border-radius: 0; vertical-align: 4px; }
 .key.zone-key { background: color-mix(in srgb, var(--c-line-target, var(--woodland)) 17%, var(--panel)); border: 1px dashed var(--c-line-target, var(--woodland)); }
 .key.over-key { background: var(--c-line-over, var(--neg)); border-radius: 50%; }
+
+/* Settings: accounts, which have two more columns than Getting Started */
+#accounts .types :is(th, td) { padding-right: 9px; }
+
+/* Settings: categories */
+.categories { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 16px; align-items: start; scroll-margin-top: 16px; }
+.categories li { align-items: center; } .categories li > input { flex: 1; } .categories .used { width: 86px; }
+.categories li > button { width: 62px; } .categories li > span:last-child { margin-right: 70px; }
 
 /* Settings: chart colours */
 .colours { columns: 4 215px; column-gap: 28px; }
