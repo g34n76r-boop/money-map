@@ -115,5 +115,9 @@ app follows the system setting. The app icon is one design for both:
 
 The style is inspired by printed walking maps. The symbols are original, and the
 background is an invented landscape drawn by a script, so no Ordnance Survey
-artwork or map data is used. The typeface is Source Sans 3 (SIL Open Font
-License, in `public/source-sans-3-license.txt`), bundled so the app stays offline.
+artwork or map data is used. The typeface is Gill Sans,
+which Ordnance Survey has used. It is commercial and can't be shipped
+with the app, so the app uses the computer's own copy: every Mac has one, and
+Windows has one with Microsoft Office or the Pan-European Supplemental Fonts
+feature. Without it the app shows Cabin, a similar open typeface (SIL Open Font
+License, in `public/cabin-license.txt`), which is bundled so the app stays offline.
