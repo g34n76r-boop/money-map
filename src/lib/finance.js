@@ -147,6 +147,22 @@ export function checkInStatus(data, today) {
   };
 }
 
+// ---- calculator tabs -------------------------------------------------------
+
+/** Calculator tabs worth offering: the plan has a pension or a mortgage in it,
+ *  by name or by type of account, and the tab isn't on yet. Other loans use the
+ *  same type as mortgages, so those go by name alone. */
+export function tabOffers(data) {
+  const accounts = activeAccounts(data);
+  const headings = data.flows.map((f) => data.categories.find((c) => c.id === f.category_id)?.name ?? "");
+  const named = (re) => [...accounts.map((a) => a.name), ...headings].some((n) => re.test(n));
+  const found = {
+    pension: accounts.some((a) => a.kind === "pension") || named(/pension|\bsipp\b/i),
+    mortgage: named(/mortgage/i),
+  };
+  return Object.keys(found).filter((t) => found[t] && !data.settings[`${t}_tab`]);
+}
+
 // ---- accounts ------------------------------------------------------------
 
 export const activeAccounts = (data) => data.accounts.filter((a) => !a.archived);

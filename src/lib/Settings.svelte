@@ -30,6 +30,14 @@
     }
   }
 
+  async function setTab(key, on) {
+    try {
+      onChange(await api.updateSettings({ ...view.data.settings, [key]: on }));
+    } catch (err) {
+      onError(errText(err));
+    }
+  }
+
   let t;
   function check() {
     clearTimeout(t);
@@ -61,6 +69,15 @@
 <section class="card">
   <h3>Data entry</h3>
   <CheckInPlan {view} {onChange} {onError} />
+</section>
+<section class="card">
+  <h3>Calculator tabs</h3>
+  <p class="chips">
+    {#each [["pension_tab", "Pension calculator"], ["mortgage_tab", "Mortgage calculator"]] as [key, label] (key)}
+      <label class="check"><input type="checkbox" checked={view.data.settings[key]} onchange={(e) => setTab(key, e.currentTarget.checked)} /> {label}</label>
+    {/each}
+  </p>
+  <p class="muted small">Turning a tab off hides it. What you filled in is kept for when you turn it on again.</p>
 </section>
 <section class="card">
   <h3>Appearance</h3>

@@ -124,6 +124,8 @@ pub fn run() {
             commands::delete_expense,
             commands::save_category,
             commands::delete_category,
+            commands::save_pension,
+            commands::save_mortgages,
             commands::update_settings,
             commands::change_passphrase,
             commands::backup_vault,

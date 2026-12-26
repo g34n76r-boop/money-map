@@ -6,7 +6,7 @@ import * as f from "../src/lib/finance.js";
 import { layout, planTotals } from "../src/lib/sankey.js";
 
 const settings = (every = "monthly", day = 1, done = "2026-01-01") => ({
-  default_currency: "GBP", check_in_every: every, check_in_day: day, setup_completed_on: done,
+  default_currency: "GBP", check_in_every: every, check_in_day: day, setup_completed_on: done, pension_tab: true, mortgage_tab: true,
 });
 const account = (id, more = {}) => ({
   id, name: id, kind: "checking", currency: "GBP", opening_balance: 0, archived: false, tracked: true, added_on: "2026-01-01", ...more,
@@ -131,7 +131,7 @@ test("non-essential spending by category and month", () => {
 });
 
 test("chart colours can be changed one at a time", () => {
-  const cats = (n) => ({ categories: [{ id: "g", name: "Rent", kind: "expense" }, ...Array.from({ length: n }, (_, i) => ({ id: `c${i}`, name: `C${i}`, kind: "treat" }))] });
+  const cats = (n) => ({ settings: settings(), categories: [{ id: "g", name: "Rent", kind: "expense" }, ...Array.from({ length: n }, (_, i) => ({ id: `c${i}`, name: `C${i}`, kind: "treat" }))] });
   const pie = (n) => chartColours(cats(n)).find((c) => c.chart === "Spending by category")?.items.map((i) => i.key);
   assert.equal(pie(0), undefined);
   assert.deepEqual(pie(2), ["pie-c0", "pie-c1"]);
@@ -147,7 +147,7 @@ test("chart colours can be changed one at a time", () => {
 
 test("every chart colour on offer is used by the stylesheet", () => {
   const css = readFileSync(new URL("../src/app.css", import.meta.url), "utf8");
-  for (const { key, base } of chartColours({ categories: [] }).flatMap((c) => c.items)) {
+  for (const { key, base } of chartColours({ settings: settings(), categories: [] }).flatMap((c) => c.items)) {
     // What you own sets its colours on each slice instead.
     if (!key.startsWith("own-")) assert.ok(css.includes(`var(--c-${key}, var(${base}))`), key);
     assert.equal(css.split(`${base}: #`).length, 3, `${base} in light and dark`);
@@ -188,4 +188,16 @@ test("one row a month for past figures", () => {
   assert.deepEqual([rows[0].month, rows[0].date, rows[0].entry], ["2025-03", "2025-03-31", null]);
   assert.deepEqual(rows.slice(-2).map((r) => r.date), ["2026-02-20", "2026-03-10"]);
   assert.equal(rows.at(-2).entry, list[1]);
+});
+
+test("a pension or mortgage in the plan offers its tab", () => {
+  const plan = (accounts, headings = [], on = {}) => f.tabOffers({
+    settings: on, accounts: accounts.map(([name, kind]) => account(name, { kind })),
+    categories: headings.map((name) => ({ id: name, name })), flows: headings.map((id) => ({ category_id: id })),
+  });
+  assert.deepEqual(plan([["Current", "checking"], ["Car loan", "loan"]], ["Groceries"]), []);
+  assert.deepEqual(plan([["Retirement", "pension"], ["Home mortgage", "loan"]]), ["pension", "mortgage"]);
+  assert.deepEqual(plan([["Current", "checking"]], ["State Pension", "Mortgage payment"]), ["pension", "mortgage"]);
+  assert.deepEqual(plan([["My SIPP", "investment"]], ["Mortgage"], { pension_tab: true }), ["mortgage"]);
+  assert.deepEqual(plan([["Gossipp", "other"]]), []);
 });

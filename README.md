@@ -38,6 +38,19 @@ amount since the entry before, and adding older entries never counts it twice.
   category, and set a monthly target. This is separate from the cashflow plan
   and does not change account balances.
 
+Two more tabs are off to begin with. Getting Started offers them if your
+cashflow mentions a pension or a mortgage, and Settings can turn them on or off:
+
+- **Pension**: enter your pots, contributions, funds, charges and what the funds
+  hold, and see what they could pay with the State Pension, after tax and in
+  today's money. The UK rules are for 2026/27 and live in `src/lib/uk.js`; the
+  app is offline, so they need updating there each tax year
+- **Mortgage**: enter your loan and see the payments now and after the rate
+  changes, the interest left, and what overpaying would save
+
+Both are estimates, not financial advice. A pot or loan can take its value from
+the latest entry of one of your accounts.
+
 **Data entry** covers one account at a time, with account tabs along the bottom.
 The button in the top right says how long until the next entry and turns amber
 when one is overdue. For investments you enter money invested (this month, or

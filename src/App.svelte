@@ -7,6 +7,8 @@
   import DataEntry from "./lib/DataEntry.svelte";
   import Graphics from "./lib/Graphics.svelte";
   import Intro from "./lib/Intro.svelte";
+  import Mortgage from "./lib/Mortgage.svelte";
+  import Pension from "./lib/Pension.svelte";
   import Sankey from "./lib/Sankey.svelte";
   import ScheduleEditor from "./lib/ScheduleEditor.svelte";
   import Settings from "./lib/Settings.svelte";
@@ -38,6 +40,7 @@
     error = "";
   }
 
+  const extras = $derived([["pension", "Pension"], ["mortgage", "Mortgage"]].filter(([id]) => view?.data.settings[`${id}_tab`]));
   const setup = $derived(view && !view.data.settings.setup_completed_on);
   const status = $derived(view ? checkInStatus(view.data, now) : null);
   const entryNote = $derived.by(() => {
@@ -200,10 +203,10 @@
   </div>
 {:else}
   <div class="shell">
-    <header class="topbar">
+    <header class="topbar" class:busy={extras.length}>
       <strong class="brand"><Brand name="logo" /> money map</strong>
       <nav aria-label="Main">
-        {#each [["graphics", "Dashboard"], ["cashflow", "Cashflow"], ["schedule", "Schedule"], ["spending", "Spending"]] as [id, label]}
+        {#each [["graphics", "Dashboard"], ["cashflow", "Cashflow"], ["schedule", "Schedule"], ["spending", "Spending"], ...extras] as [id, label]}
           <button class:active={tab === id} aria-current={tab === id ? "page" : undefined} onclick={() => open(id)}>{label}</button>
         {/each}
       </nav>
@@ -233,6 +236,10 @@
           <ScheduleEditor {view} onChange={changed} onError={(e) => (error = e)} />
         {:else if tab === "spending"}
           <Spending {view} onChange={changed} onError={(e) => (error = e)} onManage={manageCategories} />
+        {:else if tab === "pension"}
+          <Pension {view} onChange={changed} onError={(e) => (error = e)} />
+        {:else if tab === "mortgage"}
+          <Mortgage {view} onChange={changed} onError={(e) => (error = e)} />
         {:else}
           <Settings {view} onChange={changed} onError={(e) => (error = e)} onNotice={(n) => (notice = n)} />
         {/if}

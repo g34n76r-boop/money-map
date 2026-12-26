@@ -36,6 +36,12 @@ pub struct Vault {
     /// Individual non-essential purchases. Separate from the cashflow plan.
     #[serde(default)]
     pub expenses: Vec<Expense>,
+    /// What the Pension tab works from. None until something is filled in.
+    #[serde(default)]
+    pub pension: Option<Pension>,
+    /// The loans on the Mortgage tab.
+    #[serde(default)]
+    pub mortgages: Vec<Mortgage>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Zeroize, ZeroizeOnDrop, PartialEq)]
@@ -69,6 +75,11 @@ pub struct Settings {
     /// marked as totals.
     #[serde(default)]
     pub totals_marked: bool,
+    /// The calculator tabs, off until the user turns them on.
+    #[serde(default)]
+    pub pension_tab: bool,
+    #[serde(default)]
+    pub mortgage_tab: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Zeroize, ZeroizeOnDrop, PartialEq)]
@@ -102,6 +113,8 @@ impl Default for Settings {
             chart_colours: Vec::new(),
             treats_added: false,
             totals_marked: true,
+            pension_tab: false,
+            mortgage_tab: false,
         }
     }
 }
@@ -223,6 +236,100 @@ pub struct Expense {
     pub amount: i64,
 }
 
+/// Details for the pension calculator, which itself runs in the UI. Money is in
+/// pence, and percentages are in hundredths of a percent: 525 is 5.25%.
+#[derive(Debug, Clone, Serialize, Deserialize, Zeroize, ZeroizeOnDrop, PartialEq)]
+pub struct Pension {
+    /// YYYY-MM-DD, or empty until it is given.
+    pub born: String,
+    pub retire_age: u32,
+    /// The age the money should last to.
+    pub last_age: u32,
+    /// Yearly, before tax.
+    pub salary: i64,
+    /// "uk" or "scotland", for Income Tax.
+    pub tax_region: String,
+    /// State Pension forecast, a week.
+    pub state_weekly: i64,
+    /// Other pension income a year, such as a final salary pension.
+    pub other_income: i64,
+    pub other_from_age: u32,
+    /// Yearly income wanted after tax. 0 to be told what the pots allow.
+    pub target_income: i64,
+    /// Take the tax-free cash at the start, instead of a bit at a time.
+    pub lump_first: bool,
+    pub inflation: i64,
+    pub pay_growth: i64,
+    /// Yearly growth of the pots after retiring, after charges.
+    pub later_growth: i64,
+    pub pots: Vec<PensionPot>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Zeroize, ZeroizeOnDrop, PartialEq)]
+pub struct PensionPot {
+    pub name: String,
+    pub provider: String,
+    /// The account whose latest entry gives the value, or empty to use `value`.
+    pub account_id: String,
+    pub value: i64,
+    /// "salary" (percent of pay), "band" (percent of qualifying earnings) or
+    /// "amount" (pence a month).
+    pub paid_by: String,
+    /// Paid in by the person including tax relief, and by the employer.
+    pub own: i64,
+    pub employer: i64,
+    pub funds: Vec<PensionFund>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Zeroize, ZeroizeOnDrop, PartialEq)]
+pub struct PensionFund {
+    pub name: String,
+    /// Share of the pot.
+    pub share: i64,
+    pub charge: i64,
+    /// Expected yearly growth before charges.
+    pub growth: i64,
+    /// What the fund holds. Anything short of 100% is shown as other.
+    pub shares: i64,
+    pub bonds: i64,
+    pub property: i64,
+    pub cash: i64,
+}
+
+/// A loan for the mortgage calculator, in the same units as `Pension`.
+#[derive(Debug, Clone, Serialize, Deserialize, Zeroize, ZeroizeOnDrop, PartialEq)]
+pub struct Mortgage {
+    pub name: String,
+    pub lender: String,
+    /// The account whose latest entry gives the balance, or empty to use
+    /// `balance` and `balance_date`.
+    pub account_id: String,
+    /// Amount owed, always positive.
+    pub balance: i64,
+    pub balance_date: String,
+    pub rate: i64,
+    /// When the current rate ends, or empty if it runs to the end.
+    pub rate_until: String,
+    pub later_rate: i64,
+    /// When the mortgage is due to be paid off.
+    pub end_date: String,
+    /// "repayment", "interest" or "part".
+    pub kind: String,
+    /// For "part", how much of the balance is interest-only.
+    pub interest_only: i64,
+    /// What the lender collects each month, to check the sums against. 0 if
+    /// not given.
+    pub payment: i64,
+    pub overpay_monthly: i64,
+    pub overpay_once: i64,
+    pub overpay_once_on: String,
+    /// Share of the balance that can be overpaid each year without a charge.
+    pub overpay_allowance: i64,
+    /// Early repayment charge while the current rate lasts.
+    pub early_charge: i64,
+    pub property_value: i64,
+}
+
 pub const ACCOUNT_KINDS: &[&str] = &[
     "checking",
     "cash",
@@ -293,6 +400,8 @@ impl Vault {
             schedule: Vec::new(),
             entries: Vec::new(),
             expenses: Vec::new(),
+            pension: None,
+            mortgages: Vec::new(),
         };
         v.fill_slots();
         v.add_treats();
@@ -390,6 +499,17 @@ impl Vault {
             .retain(|f| f.account_id != id && f.to_account_id.as_deref() != Some(id));
         self.schedule.retain(|s| s.account_id != id);
         self.accounts.retain(|a| a.id != id);
+        // The calculators fall back to the figure saved with the link.
+        for p in self.pension.iter_mut().flat_map(|p| &mut p.pots) {
+            if p.account_id == id {
+                p.account_id.clear();
+            }
+        }
+        for m in &mut self.mortgages {
+            if m.account_id == id {
+                m.account_id.clear();
+            }
+        }
         Ok(())
     }
 
@@ -686,6 +806,102 @@ impl Vault {
         self.expenses.retain(|x| x.id != id);
     }
 
+    pub fn save_pension(&mut self, mut p: Pension) -> Result<(), String> {
+        optional_date(&p.born)?;
+        if !(18..=100).contains(&p.retire_age) {
+            return Err("Retirement age must be between 18 and 100".into());
+        }
+        if !(p.retire_age + 1..=120).contains(&p.last_age) {
+            return Err("The money must last to an age after you retire, up to 120".into());
+        }
+        if !(18..=120).contains(&p.other_from_age) {
+            return Err("Choose a valid age for the other income".into());
+        }
+        if !["uk", "scotland"].contains(&p.tax_region.as_str()) {
+            return Err("Choose a tax region".into());
+        }
+        for v in [p.salary, p.state_weekly, p.other_income, p.target_income] {
+            plain_amount(v)?;
+        }
+        for v in [p.inflation, p.pay_growth, p.later_growth] {
+            growth(v)?;
+        }
+        if p.pots.len() > 50 {
+            return Err("Too many pensions".into());
+        }
+        for pot in &mut p.pots {
+            pot.name = required_text(&pot.name, 60, "Pension name")?;
+            pot.provider = clean_text(&pot.provider, 60, "Provider")?;
+            self.optional_account(&pot.account_id)?;
+            plain_amount(pot.value)?;
+            match pot.paid_by.as_str() {
+                "salary" | "band" => {
+                    share(pot.own)?;
+                    share(pot.employer)?;
+                }
+                "amount" => {
+                    plain_amount(pot.own)?;
+                    plain_amount(pot.employer)?;
+                }
+                _ => return Err("Choose how the pension is paid into".into()),
+            }
+            if pot.funds.len() > 50 {
+                return Err("Too many funds".into());
+            }
+            for f in &mut pot.funds {
+                f.name = required_text(&f.name, 80, "Fund name")?;
+                growth(f.growth)?;
+                for v in [f.share, f.charge, f.shares, f.bonds, f.property, f.cash] {
+                    share(v)?;
+                }
+            }
+        }
+        self.pension = Some(p);
+        Ok(())
+    }
+
+    pub fn save_mortgages(&mut self, mut list: Vec<Mortgage>) -> Result<(), String> {
+        if list.len() > 50 {
+            return Err("Too many mortgages".into());
+        }
+        for m in &mut list {
+            m.name = required_text(&m.name, 60, "Mortgage name")?;
+            m.lender = clean_text(&m.lender, 60, "Lender")?;
+            self.optional_account(&m.account_id)?;
+            if !valid_date(&m.balance_date) || !valid_date(&m.end_date) {
+                return Err("Date must be YYYY-MM-DD".into());
+            }
+            optional_date(&m.rate_until)?;
+            optional_date(&m.overpay_once_on)?;
+            if !["repayment", "interest", "part"].contains(&m.kind.as_str()) {
+                return Err("Choose repayment, interest-only or part and part".into());
+            }
+            for v in [
+                m.balance,
+                m.interest_only,
+                m.payment,
+                m.overpay_monthly,
+                m.overpay_once,
+                m.property_value,
+            ] {
+                plain_amount(v)?;
+            }
+            for v in [m.rate, m.later_rate, m.overpay_allowance, m.early_charge] {
+                share(v)?;
+            }
+        }
+        self.mortgages = list;
+        Ok(())
+    }
+
+    fn optional_account(&self, id: &str) -> Result<(), String> {
+        if id.is_empty() || self.has_account(id) {
+            Ok(())
+        } else {
+            Err("Unknown account".into())
+        }
+    }
+
     /// Changing the currency relabels accounts that used the old one. It does
     /// not convert amounts.
     pub fn update_settings(&mut self, mut s: Settings) -> Result<(), String> {
@@ -788,6 +1004,41 @@ fn clean_currency(s: &str) -> Result<String, String> {
         Ok(c)
     } else {
         Err("Currency must be a 3-letter code such as GBP".into())
+    }
+}
+
+fn optional_date(s: &str) -> Result<(), String> {
+    if s.is_empty() || valid_date(s) {
+        Ok(())
+    } else {
+        Err("Date must be YYYY-MM-DD".into())
+    }
+}
+
+/// An amount for the calculators: not negative, and at most £1 billion.
+fn plain_amount(v: i64) -> Result<(), String> {
+    if (0..=100_000_000_000).contains(&v) {
+        Ok(())
+    } else {
+        Err("Enter an amount between 0 and 1,000,000,000".into())
+    }
+}
+
+/// A percentage from 0 to 100, in hundredths.
+fn share(v: i64) -> Result<(), String> {
+    if (0..=10_000).contains(&v) {
+        Ok(())
+    } else {
+        Err("Enter a percentage between 0 and 100".into())
+    }
+}
+
+/// A yearly rate of growth, in hundredths of a percent.
+fn growth(v: i64) -> Result<(), String> {
+    if (-2_000..=3_000).contains(&v) {
+        Ok(())
+    } else {
+        Err("Enter a growth rate between -20% and 30%".into())
     }
 }
 
@@ -1208,6 +1459,111 @@ mod tests {
         assert!(v.delete_category(&housing, "").is_err());
     }
 
+    fn pension(account_id: &str) -> Pension {
+        Pension {
+            born: "1985-05-20".into(),
+            retire_age: 67,
+            last_age: 90,
+            salary: 4_500_000,
+            tax_region: "uk".into(),
+            state_weekly: 24_130,
+            other_income: 0,
+            other_from_age: 67,
+            target_income: 0,
+            lump_first: true,
+            inflation: 200,
+            pay_growth: 300,
+            later_growth: 300,
+            pots: vec![PensionPot {
+                name: " Work pension ".into(),
+                provider: "Provider".into(),
+                account_id: account_id.into(),
+                value: 5_000_000,
+                paid_by: "salary".into(),
+                own: 500,
+                employer: 300,
+                funds: vec![PensionFund {
+                    name: "Global fund".into(),
+                    share: 10_000,
+                    charge: 45,
+                    growth: 500,
+                    shares: 8_000,
+                    bonds: 2_000,
+                    property: 0,
+                    cash: 0,
+                }],
+            }],
+        }
+    }
+
+    fn mortgage(account_id: &str) -> Mortgage {
+        Mortgage {
+            name: "Home".into(),
+            lender: "Lender".into(),
+            account_id: account_id.into(),
+            balance: 20_000_000,
+            balance_date: "2026-12-01".into(),
+            rate: 450,
+            rate_until: "2028-12-01".into(),
+            later_rate: 600,
+            end_date: "2051-12-01".into(),
+            kind: "repayment".into(),
+            interest_only: 0,
+            payment: 0,
+            overpay_monthly: 0,
+            overpay_once: 0,
+            overpay_once_on: String::new(),
+            overpay_allowance: 1_000,
+            early_charge: 300,
+            property_value: 30_000_000,
+        }
+    }
+
+    #[test]
+    fn calculator_details_are_checked_and_kept() {
+        let (mut v, ids) = vault_with(&["Pot", "Loan"]);
+        let (pot, loan) = (ids[0].clone(), ids[1].clone());
+        v.save_pension(pension(&pot)).unwrap();
+        v.save_mortgages(vec![mortgage(&loan)]).unwrap();
+        assert_eq!(v.pension.as_ref().unwrap().pots[0].name, "Work pension");
+
+        let bad: [fn(&mut Pension); 7] = [
+            |p| p.born = "20/05/1985".into(),
+            |p| p.last_age = p.retire_age,
+            |p| p.salary = -1,
+            |p| p.tax_region = "mars".into(),
+            |p| p.pots[0].own = 10_001,
+            |p| p.pots[0].account_id = "nope".into(),
+            |p| p.pots[0].funds[0].growth = 9_000,
+        ];
+        for change in bad {
+            let mut p = pension(&pot);
+            change(&mut p);
+            assert!(v.save_pension(p).is_err());
+        }
+        let bad: [fn(&mut Mortgage); 5] = [
+            |m| m.name = " ".into(),
+            |m| m.end_date.clear(),
+            |m| m.kind = "other".into(),
+            |m| m.rate = -1,
+            |m| m.balance = -1,
+        ];
+        for change in bad {
+            let mut m = mortgage(&loan);
+            change(&mut m);
+            assert!(v.save_mortgages(vec![m]).is_err());
+        }
+
+        // They survive the file format, and lose only the link to an account.
+        let json = serde_json::to_string(&v).unwrap();
+        assert_eq!(serde_json::from_str::<Vault>(&json).unwrap(), v);
+        v.delete_account(&pot).unwrap();
+        v.delete_account(&loan).unwrap();
+        let p = &v.pension.as_ref().unwrap().pots[0];
+        assert!(p.account_id.is_empty() && p.value == 5_000_000);
+        assert!(v.mortgages[0].account_id.is_empty());
+    }
+
     /// A file written by the first prototype still opens, with nothing lost.
     #[test]
     fn reads_format_1() {
@@ -1224,6 +1580,8 @@ mod tests {
         assert!(v.settings.setup_completed_on.is_empty());
         assert!(v.accounts[0].tracked);
         assert!(v.expenses.is_empty());
+        assert!(!v.settings.pension_tab && !v.settings.mortgage_tab);
+        assert!(v.pension.is_none() && v.mortgages.is_empty());
         assert!(v.accounts[0].category_id.is_empty());
         assert_eq!(v.categories.len(), TREATS.len());
     }

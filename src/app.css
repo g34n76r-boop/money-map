@@ -227,6 +227,28 @@ table.types { background: var(--panel); }
 .key.zone-key { background: color-mix(in srgb, var(--c-line-target, var(--woodland)) 17%, var(--panel)); border: 1px dashed var(--c-line-target, var(--woodland)); }
 .key.over-key { background: var(--c-line-over, var(--neg)); border-radius: 50%; }
 
+/* Pension and mortgage calculators. --series is set by the class on each line,
+   key and bar. */
+.pension-low { --series: var(--c-pension-low, var(--g-metals)); } .pension-mid { --series: var(--c-pension-mid, var(--g-cash)); } .pension-high { --series: var(--c-pension-high, var(--g-savings)); }
+.loan-now { --series: var(--c-loan-now, var(--g-cash)); } .loan-over { --series: var(--c-loan-over, var(--g-savings)); }
+.hold-shares { --series: var(--c-hold-shares, var(--g-equities)); } .hold-bonds { --series: var(--c-hold-bonds, var(--g-bonds)); } .hold-property { --series: var(--c-hold-property, var(--g-property)); }
+.hold-cash { --series: var(--c-hold-cash, var(--g-cash)); } .hold-other { --series: var(--c-hold-other, var(--g-other)); }
+.line-series { fill: none; stroke: var(--series); stroke-width: 2; stroke-linejoin: round; }
+.point { fill: var(--series); stroke: var(--panel); stroke-width: 2; }
+.key.series { background: var(--series); } .key.series-line { height: 0; border-top: 2px solid var(--series); border-radius: 0; vertical-align: 4px; }
+.milestone { stroke: var(--muted); stroke-dasharray: 3 4; }
+.share-bar { display: flex; gap: 2px; height: 26px; margin-bottom: 12px; } .share-bar i { background: var(--series); flex: 1 1 0; min-width: 3px; }
+.share-bar i:first-child { border-radius: 4px 0 0 4px; } .share-bar i:last-child { border-radius: 0 4px 4px 0; } .share-bar i:only-child { border-radius: 4px; }
+.details { display: grid; grid-template-columns: repeat(auto-fill, minmax(205px, 1fr)); gap: 14px 18px; align-items: start; margin-bottom: 14px; }
+.details label, .details .field { display: block; margin: 0; } .details :is(input, select) { display: block; width: 100%; margin-top: 4px; font-weight: 400; font-size: 16px; }
+.details small { color: var(--muted); margin-top: 3px; } .details h4 { grid-column: 1 / -1; margin: 6px 0 -6px; font-size: 16px; }
+.unit { display: flex; align-items: center; gap: 6px; font-weight: 400; } .details .unit input { min-width: 0; flex: 1; }
+.funds { min-width: 900px; } .funds th { padding-right: 8px; vertical-align: bottom; } .funds td { padding: 5px 8px 5px 0; } .funds input { width: 100%; } .funds .name { min-width: 170px; } .funds td:not(.name):not(.row-actions) { width: 82px; }
+.funds .unit { gap: 3px; } .funds .unit input { text-align: right; }
+.notes { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+.offer { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; border-color: var(--blue); } .offer .symbol { color: var(--blue); } .offer p { margin: 0; } .offer .grow { flex: 1 1 320px; }
+.warn { border-left: 4px solid var(--amber); }
+
 /* Settings: accounts, which have two more columns than Getting Started */
 #accounts .types :is(th, td) { padding-right: 9px; }
 
@@ -261,10 +283,16 @@ dl { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin: 0; }
 .mark { margin-left: 5px; font-weight: 700; } .mark.ok { color: var(--pos); } .tab.active .mark { color: inherit; }
 .shift { border: 0; background: none; padding: 7px 10px; }
 
+/* The tabs go on a line of their own when they no longer fit beside the rest. */
+@media (max-width: 1180px) {
+  .topbar.busy { flex-wrap: wrap; row-gap: 6px; }
+  .topbar.busy .brand { flex: 1; }
+  .topbar.busy nav { order: 1; flex: 1 0 100%; }
+}
 @media (max-width: 900px) {
   .editor, .entry-body { grid-template-columns: minmax(0, 1fr); }
   .map-side { position: static; }
   .topbar { gap: 8px; padding: 10px 12px; }
-  .topbar nav { gap: 0; }
-  .topbar nav button { padding: 6px 7px; font-size: 16px; }
+  .topbar:not(.busy) nav { gap: 0; }
+  .topbar:not(.busy) nav button { padding: 6px 7px; font-size: 16px; }
 }

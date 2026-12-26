@@ -23,6 +23,22 @@ const CHARTS = [
     ["line-target", "Target zone", "--woodland"],
     ["line-over", "Over target", "--neg"],
   ]],
+  ["Pension forecast", [
+    ["pension-low", "Lower growth", "--g-metals"],
+    ["pension-mid", "Expected growth", "--g-cash"],
+    ["pension-high", "Higher growth", "--g-savings"],
+  ], "pension_tab"],
+  ["Pension allocation", [
+    ["hold-shares", "Shares", "--g-equities"],
+    ["hold-bonds", "Bonds", "--g-bonds"],
+    ["hold-property", "Property", "--g-property"],
+    ["hold-cash", "Cash", "--g-cash"],
+    ["hold-other", "Other or not given", "--g-other"],
+  ], "pension_tab"],
+  ["Mortgage balance", [
+    ["loan-now", "As it is now", "--g-cash"],
+    ["loan-over", "With overpayments", "--g-savings"],
+  ], "mortgage_tab"],
 ];
 
 /** Starting colour of an investment category. Added ones take turns with three. */
@@ -39,7 +55,7 @@ export const assetColour = (data, id) => `var(--c-own-${id}, var(${assetBase(dat
 export function chartColours(data) {
   const item = ([key, name, base]) => ({ key, name, base });
   const own = assetCategories(data).map((c) => item([`own-${c.id}`, c.name, assetBase(data, c.id)]));
-  const list = [{ chart: "What you own", items: own }, ...CHARTS.map(([chart, items]) => ({ chart, items: items.map(item) }))];
+  const list = [{ chart: "What you own", items: own }, ...CHARTS.filter(([, , tab]) => !tab || data.settings[tab]).map(([chart, items]) => ({ chart, items: items.map(item) }))];
   const treats = data.categories.filter((c) => c.kind === "treat");
   const pie = treats.map((c, i) => item([`pie-${c.id}`, c.name, SLOT_COLOURS[(c.slot ?? i) % SLOTS]]));
   if (treats.length > SLOTS) pie.push(item(["pie-other", "Other", "--g-other"]));

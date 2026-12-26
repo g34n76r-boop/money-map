@@ -29,6 +29,8 @@
     "allow-delete-expense",
     "allow-save-category",
     "allow-delete-category",
+    "allow-save-pension",
+    "allow-save-mortgages",
     "allow-update-settings",
     "allow-change-passphrase",
     "allow-backup-vault",
