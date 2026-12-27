@@ -39,9 +39,12 @@ file, a backup, or your disk, they cannot read it without the passphrase.
   `package.json`, lock files).
 
 **Session**
-- Auto-lock after idle time (1 to 120 minutes, default 5). Pending changes are
+- Auto-lock after idle time (1 to 120 minutes, default 5), including time the
+  computer spends asleep. Pending changes are
   saved first; if the save fails, the vault stays open and an error is shown.
-- Closing the window saves pending changes first.
+- Closing the window or quitting saves pending changes first.
+- A vault can be open in only one copy of the app on a computer. Empty lock
+  files in the app config folder keep track of this.
 - New passphrases must be at least 12 characters and score 3 of 4 or better
   on the zxcvbn strength estimate.
 
@@ -54,6 +57,7 @@ file, a backup, or your disk, they cannot read it without the passphrase.
   desktop app can prevent that.
 - Changing the passphrase does not re-encrypt older `.bak` files or backups
   you made earlier: they still open with the old passphrase.
-- Two copies of the app writing the same vault at once is not prevented yet.
+- Two computers changing the same vault at once, such as in a shared folder, is
+  not prevented.
 - Forgetting the passphrase means the data is gone. A printable recovery key
   is planned.

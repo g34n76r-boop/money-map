@@ -7,7 +7,8 @@
 //! to disk and then renamed over the old file, so a crash mid-save never
 //! leaves a half-written vault.
 
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File, OpenOptions, TryLockError};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -18,6 +19,8 @@ use crate::model::{Vault, FORMAT_VERSION};
 
 /// How many earlier versions of the vault to keep beside it.
 pub const KEEP_BACKUPS: usize = 3;
+/// How the suggested name of a backup starts.
+pub const BACKUP_PREFIX: &str = "money-map-backup-";
 
 /// scrypt work factor (log2 N) for new encryptions. 2^18 takes roughly a
 /// second on a laptop, which is what the age CLI aims for too.
@@ -94,54 +97,58 @@ pub fn read_vault(path: &Path, passphrase: &SecretString) -> Result<Vault, Stora
     decrypt(&bytes, passphrase)
 }
 
-/// Encrypt and write the vault atomically. When `rotate` is true the
-/// current file is first copied to `<name>.bak1` and older copies shift up.
+/// Encrypt the vault and check that the result opens with the passphrase.
+pub fn seal(vault: &Vault, passphrase: &SecretString) -> Result<Vec<u8>, StorageError> {
+    let cipher = encrypt(vault, passphrase)?;
+    decrypt(&cipher, passphrase)?;
+    Ok(cipher)
+}
+
+/// Encrypt and write the vault atomically. When `rotate` is true the file it
+/// replaces is kept as `<name>.bak1` and older copies shift up.
 pub fn write_vault(
     path: &Path,
     vault: &Vault,
     passphrase: &SecretString,
     rotate: bool,
 ) -> Result<(), StorageError> {
-    let cipher = encrypt(vault, passphrase)?;
-    // Check the bytes we are about to write really open with this passphrase.
-    decrypt(&cipher, passphrase)?;
+    write_file(path, &seal(vault, passphrase)?, rotate)
+}
 
-    if rotate && path.exists() {
-        rotate_backups(path)?;
-    }
-
-    let tmp = temp_path(path);
-    {
-        let mut f = private_create(&tmp).or_else(|_| {
-            // A stale temp file from a crash: replace it.
-            let _ = fs::remove_file(&tmp);
-            private_create(&tmp)
-        })?;
-        f.write_all(&cipher)?;
-        f.sync_all()?;
-    }
-    if let Err(e) = fs::rename(&tmp, path) {
+/// Write an already encrypted file atomically. The older copies are touched
+/// only once the new file is in place, so a failed save never costs one.
+pub fn write_file(path: &Path, cipher: &[u8], rotate: bool) -> Result<(), StorageError> {
+    let tmp = temp_path(path, "tmp");
+    let previous = temp_path(path, "previous");
+    let rotate = rotate && path.exists();
+    let done = (|| {
+        write_synced(&tmp, cipher)?;
+        if rotate {
+            fs::copy(path, &previous)?;
+        }
+        fs::rename(&tmp, path)
+    })();
+    if let Err(e) = done {
         let _ = fs::remove_file(&tmp);
+        let _ = fs::remove_file(&previous);
         return Err(e.into());
+    }
+    if rotate && shift_backups(path, &previous).is_err() {
+        // The save itself worked, so don't report it as failed.
+        let _ = fs::remove_file(&previous);
     }
     sync_dir(path);
     Ok(())
 }
 
-/// Copy the encrypted vault file as it is on disk. The copy stays encrypted.
-pub fn copy_vault(src: &Path, dest: &Path) -> Result<(), StorageError> {
-    if same_file(src, dest) {
-        return Err(StorageError::Other(
-            "Choose a different file for the backup".into(),
-        ));
-    }
-    let tmp = temp_path(dest);
-    fs::copy(src, &tmp)?;
-    // Windows needs write access to flush a file to disk.
-    OpenOptions::new().write(true).open(&tmp)?.sync_all()?;
-    fs::rename(&tmp, dest)?;
-    sync_dir(dest);
-    Ok(())
+fn write_synced(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let mut f = private_create(path).or_else(|_| {
+        // A stale temp file from a crash: replace it.
+        let _ = fs::remove_file(path);
+        private_create(path)
+    })?;
+    f.write_all(bytes)?;
+    f.sync_all()
 }
 
 pub fn backup_path(path: &Path, n: usize) -> PathBuf {
@@ -150,17 +157,61 @@ pub fn backup_path(path: &Path, n: usize) -> PathBuf {
     PathBuf::from(s)
 }
 
-fn rotate_backups(path: &Path) -> Result<(), StorageError> {
+/// Whether the name is one the app gives to older versions and backups.
+pub fn named_as_backup(path: &Path) -> bool {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    name.starts_with(BACKUP_PREFIX)
+        || (1..=KEEP_BACKUPS).any(|n| name.ends_with(&format!(".bak{n}")))
+}
+
+fn shift_backups(path: &Path, previous: &Path) -> std::io::Result<()> {
     for n in (1..KEEP_BACKUPS).rev() {
         let from = backup_path(path, n);
         if from.exists() {
             fs::rename(&from, backup_path(path, n + 1))?;
         }
     }
-    // Copy rather than rename so the vault file itself is never missing.
-    let b1 = backup_path(path, 1);
-    fs::copy(path, &b1)?;
-    Ok(())
+    fs::rename(previous, backup_path(path, 1))
+}
+
+/// Marks a vault as open until it is dropped.
+pub struct OpenMark(File);
+
+impl Drop for OpenMark {
+    fn drop(&mut self) {
+        // Closing the file isn't enough: a program being started at that moment
+        // can hold a copy of it, and the lock with it.
+        let _ = self.0.unlock();
+    }
+}
+
+/// Marks a vault as open, until the returned mark is dropped, so that a second
+/// copy of the app can't overwrite it. The mark is an empty file in `dir`, not
+/// beside the vault. None if this system can't do it.
+pub fn mark_open(dir: &Path, vault: &Path) -> Result<Option<OpenMark>, StorageError> {
+    let mut hash = DefaultHasher::new();
+    real_path(vault).hash(&mut hash);
+    let file = fs::create_dir_all(dir)
+        .and_then(|()| File::create(dir.join(format!("{:016x}.lock", hash.finish()))));
+    let Ok(file) = file else { return Ok(None) };
+    match file.try_lock() {
+        Ok(()) => Ok(Some(OpenMark(file))),
+        Err(TryLockError::WouldBlock) => Err(StorageError::Other(
+            "This file is already open in another money map window. Close or lock it there first."
+                .into(),
+        )),
+        Err(TryLockError::Error(_)) => Ok(None),
+    }
+}
+
+/// The path without links, also for a file that doesn't exist yet.
+fn real_path(path: &Path) -> PathBuf {
+    fs::canonicalize(path)
+        .or_else(|_| {
+            let dir = path.parent().unwrap_or(Path::new("."));
+            fs::canonicalize(dir).map(|d| d.join(path.file_name().unwrap_or_default()))
+        })
+        .unwrap_or_else(|_| path.to_path_buf())
 }
 
 /// Create a new file readable only by the current user (on Unix; on Windows
@@ -176,15 +227,15 @@ fn private_create(path: &Path) -> std::io::Result<File> {
     o.open(path)
 }
 
-fn temp_path(path: &Path) -> PathBuf {
+fn temp_path(path: &Path, kind: &str) -> PathBuf {
     let name = path
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    path.with_file_name(format!(".{name}.tmp"))
+    path.with_file_name(format!(".{name}.{kind}"))
 }
 
-fn same_file(a: &Path, b: &Path) -> bool {
+pub fn same_file(a: &Path, b: &Path) -> bool {
     match (fs::canonicalize(a), fs::canonicalize(b)) {
         (Ok(x), Ok(y)) => x == y,
         _ => false,
@@ -266,7 +317,8 @@ mod tests {
         assert_eq!(read_vault(&backup_path(&path, 1), &p).unwrap().saved_at, 3);
         assert_eq!(read_vault(&backup_path(&path, 3), &p).unwrap().saved_at, 1);
         assert!(!backup_path(&path, 4).exists());
-        assert!(!temp_path(&path).exists());
+        assert!(!temp_path(&path, "tmp").exists());
+        assert!(!temp_path(&path, "previous").exists());
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -275,11 +327,70 @@ mod tests {
                 0o600
             );
         }
+    }
 
-        let copy = dir.path().join("copy.age");
-        copy_vault(&path, &copy).unwrap();
-        assert_eq!(read_vault(&copy, &p).unwrap().saved_at, 4);
-        assert!(copy_vault(&path, &path).is_err());
+    #[test]
+    fn failed_saves_keep_the_older_versions() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("v.age");
+        let p = pass("a long test passphrase");
+        let mut v = Vault::new(1);
+        let mut save = |i: u64| {
+            v.saved_at = i;
+            write_vault(&path, &v, &p, true)
+        };
+        for i in 1..=4 {
+            save(i).unwrap();
+        }
+        let versions = || -> Vec<u64> {
+            let older = (1..=3).map(|n| backup_path(&path, n));
+            std::iter::once(path.clone())
+                .chain(older)
+                .map(|f| read_vault(&f, &p).unwrap().saved_at)
+                .collect()
+        };
+        // Folders in the way make each step of saving fail in turn.
+        for step in ["tmp", "previous"] {
+            let block = temp_path(&path, step);
+            fs::create_dir(&block).unwrap();
+            for i in 5..=8 {
+                assert!(save(i).is_err());
+            }
+            assert_eq!(versions(), [4, 3, 2, 1]);
+            fs::remove_dir(&block).unwrap();
+        }
+        save(9).unwrap();
+        assert_eq!(versions(), [9, 4, 3, 2]);
+    }
+
+    #[test]
+    fn a_vault_opens_in_one_place_at_a_time() {
+        let dir = tempfile::tempdir().unwrap();
+        let (locks, path) = (dir.path().join("locks"), dir.path().join("v.age"));
+        // The same mark before and after the file is first saved.
+        let first = mark_open(&locks, &path).unwrap();
+        assert!(first.is_some());
+        fs::write(&path, b"x").unwrap();
+        assert!(mark_open(&locks, &path).is_err());
+        assert!(mark_open(&locks, &dir.path().join("other.age")).is_ok());
+        // Released even while a copy of the lock file is open elsewhere.
+        let _copy = first.as_ref().unwrap().0.try_clone().unwrap();
+        drop(first);
+        assert!(mark_open(&locks, &path).unwrap().is_some());
+    }
+
+    #[test]
+    fn backups_are_known_by_name() {
+        for name in [
+            "money-map.age.bak1",
+            "x.bak3",
+            "money-map-backup-2026-12-27.age",
+        ] {
+            assert!(named_as_backup(Path::new(name)), "{name}");
+        }
+        for name in ["money-map.age", "x.bak9"] {
+            assert!(!named_as_backup(Path::new(name)), "{name}");
+        }
     }
 
     /// The vault must open with the age reference CLI, so users are never

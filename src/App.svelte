@@ -31,11 +31,14 @@
 
   const AUTOSAVE_MS = 4000;
 
-  function unlocked(v) {
+  // `chosen` is the file that was picked. A backup opens as a new file.
+  function unlocked(v, chosen) {
     view = v;
     intro = false;
     tab = "graphics";
-    notice = v.saved_at_on_unlock
+    notice = chosen && chosen.path !== v.path
+      ? `Restored ${chosen.name} as ${v.file_name}, as it was ${when(v.saved_at_on_unlock)}. The backup hasn't changed.`
+      : v.saved_at_on_unlock
       ? `Unlocked ${v.file_name}. Last saved ${when(v.saved_at_on_unlock)}.`
       : `Created ${v.file_name}.`;
     error = "";

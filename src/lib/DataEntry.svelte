@@ -27,7 +27,12 @@
   let past = $state(false);
   let sheets = $state({});
   let leaving = $state(false);
-  const unsaved = $derived(accounts.filter((a) => Object.keys(sheets[a.id]?.cells ?? {}).length));
+  const inSheet = (a) => Object.keys(sheets[a.id]?.cells ?? {}).length > 0;
+  const inDraft = (a) => {
+    const d = drafts[a.id], was = d && draftFor(a, d.date);
+    return !!d && ["invested", "withdrawn", "value"].some((k) => d[k] !== was[k]);
+  };
+  const unsaved = $derived(accounts.filter((a) => inDraft(a) || inSheet(a)));
   const close = () => (unsaved.length ? (leaving = true) : onClose());
   let busy = $state(false);
 
@@ -151,8 +156,8 @@
   </header>
   {#if leaving && unsaved.length}
     <div class="banner error" role="alert">
-      You haven't saved the past months for {unsaved.map((a) => a.name).join(", ")}.
-      <button class="link" onclick={() => ((past = true), (currentId = unsaved[0].id), (leaving = false))}>Go back to them</button>
+      You haven't saved what you typed for {unsaved.map((a) => a.name).join(", ")}.
+      <button class="link" onclick={() => ((past = !inDraft(unsaved[0])), (currentId = unsaved[0].id), (finished = leaving = false))}>Go back to it</button>
       <button class="link danger" onclick={onClose}>Leave without saving</button>
     </div>
   {/if}

@@ -54,7 +54,7 @@ fn file_name(p: &Path) -> String {
 
 /// Run `f` on the unlocked session, or fail if the vault is locked.
 fn with_session<T>(state: &AppState, f: impl FnOnce(&mut Session) -> Res<T>) -> Res<T> {
-    state.touch();
+    state.active();
     let mut guard = state.session.lock().unwrap();
     let s = guard.as_mut().ok_or("The vault is locked")?;
     f(s)
@@ -99,6 +99,14 @@ fn write_recent(state: &AppState, path: &Path) {
             let _ = std::fs::write(cfg, text);
         }
     }
+}
+
+/// Keeps other copies of the app out of the file while it is open here.
+fn mark_open(state: &AppState, path: &Path) -> Res<Option<storage::OpenMark>> {
+    let Some(dir) = state.config_file.as_deref().and_then(Path::parent) else {
+        return Ok(None);
+    };
+    storage::mark_open(&dir.join("open"), path).map_err(|e| e.to_string())
 }
 
 // ---- commands ------------------------------------------------------------
@@ -164,7 +172,7 @@ pub fn pick_existing_vault(app: tauri::AppHandle, state: State<'_, AppState>) ->
         .dialog()
         .file()
         .set_title("Open a money map file")
-        .add_filter("money map file", &["age"])
+        .add_filter("money map file", &["age", "bak1", "bak2", "bak3"])
         .blocking_pick_file()?
         .into_path()
         .ok()?;
@@ -185,10 +193,7 @@ pub fn pick_new_vault(app: tauri::AppHandle, state: State<'_, AppState>) -> Res<
     else {
         return Ok(None);
     };
-    let mut path = fp.into_path().map_err(|e| e.to_string())?;
-    if path.extension().is_none() {
-        path.set_extension("age");
-    }
+    let path = with_extension(fp.into_path().map_err(|e| e.to_string())?);
     if path.exists() {
         return Err(
             "A file with that name already exists. Open it instead, or pick a new name.".into(),
@@ -197,6 +202,13 @@ pub fn pick_new_vault(app: tauri::AppHandle, state: State<'_, AppState>) -> Res<
     let shown = path.display().to_string();
     *state.selected.lock().unwrap() = Some(path);
     Ok(Some(shown))
+}
+
+fn with_extension(mut path: PathBuf) -> PathBuf {
+    if path.extension().is_none() {
+        path.set_extension("age");
+    }
+    path
 }
 
 #[tauri::command(async)]
@@ -225,6 +237,7 @@ pub fn create_vault(
     if path.exists() {
         return Err("That file already exists".into());
     }
+    let mark = mark_open(&state, &path)?;
     let mut s = Session {
         path: path.clone(),
         passphrase: pass,
@@ -232,6 +245,7 @@ pub fn create_vault(
         dirty: true,
         rotated: true,
         saved_at_on_unlock: 0,
+        mark,
     };
     save_session(&mut s)?;
     write_recent(&state, &path);
@@ -242,8 +256,14 @@ pub fn create_vault(
     out
 }
 
+/// Unlock the chosen file. A backup is never worked in itself: the user picks
+/// where to keep the restored copy, and that becomes the open file.
 #[tauri::command(async)]
-pub fn unlock_vault(state: State<'_, AppState>, passphrase: String) -> Res<serde_json::Value> {
+pub fn unlock_vault(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    passphrase: String,
+) -> Res<serde_json::Value> {
     let pass = secret(passphrase);
     if state.session.lock().unwrap().is_some() {
         return Err("A vault is already unlocked. Lock it first.".into());
@@ -254,32 +274,54 @@ pub fn unlock_vault(state: State<'_, AppState>, passphrase: String) -> Res<serde
         .unwrap()
         .clone()
         .ok_or("Choose a vault file first")?;
+    let mark = mark_open(&state, &path)?;
     let vault = storage::read_vault(&path, &pass).map_err(|e| e.to_string())?;
-    let s = Session {
+    let restoring = vault.backup || storage::named_as_backup(&path);
+    let mut s = Session {
         path: path.clone(),
         passphrase: pass,
         saved_at_on_unlock: vault.saved_at,
         vault,
         dirty: false,
         rotated: false,
+        mark,
     };
-    write_recent(&state, &path);
+    if restoring {
+        let dest = pick_restored(&app, &path)?;
+        s.mark = mark_open(&state, &dest)?;
+        s.vault.backup = false;
+        s.path = dest;
+        save_session(&mut s)?;
+        *state.selected.lock().unwrap() = Some(s.path.clone());
+    }
+    write_recent(&state, &s.path);
     state.touch();
     let out = serde_json::to_value(view(&s)).map_err(|e| e.to_string());
     *state.session.lock().unwrap() = Some(s);
     out
 }
 
+fn pick_restored(app: &tauri::AppHandle, backup: &Path) -> Res<PathBuf> {
+    let picked = app
+        .dialog()
+        .file()
+        .set_title("Choose where to keep the restored file")
+        .set_file_name("money-map-restored.age")
+        .add_filter("money map file", &["age"])
+        .blocking_save_file()
+        .ok_or("Nothing was restored. Choose where to keep the restored file, so that the backup stays as it is.")?;
+    let dest = with_extension(picked.into_path().map_err(|e| e.to_string())?);
+    if storage::same_file(backup, &dest) || storage::named_as_backup(&dest) {
+        return Err(
+            "Choose a name that isn't a backup's, so that the backup stays as it is.".into(),
+        );
+    }
+    Ok(dest)
+}
+
 #[tauri::command(async)]
 pub fn lock_vault(state: State<'_, AppState>) -> Res<()> {
-    let mut guard = state.session.lock().unwrap();
-    if let Some(s) = guard.as_mut() {
-        if s.dirty {
-            save_session(s)?;
-        }
-    }
-    *guard = None; // wipes passphrase and data
-    Ok(())
+    state.save_and_lock()
 }
 
 #[tauri::command(async)]
@@ -580,35 +622,39 @@ pub fn change_passphrase(
     })
 }
 
-/// Save any pending changes, then copy the encrypted file to a place the
-/// user picks. Restoring is just opening that copy.
+/// Save an encrypted copy, with any pending changes, to a place the user picks.
+/// It is encrypted before asking, in case the vault locks in the meantime.
 #[tauri::command(async)]
 pub fn backup_vault(app: tauri::AppHandle, state: State<'_, AppState>) -> Res<Option<String>> {
-    let src = with_session(&state, |s| {
-        if s.dirty {
-            save_session(s)?;
-        }
-        Ok(s.path.clone())
+    let (src, cipher) = with_session(&state, |s| {
+        let mut copy = s.vault.clone();
+        copy.backup = true;
+        copy.saved_at = now_secs();
+        let cipher = storage::seal(&copy, &s.passphrase).map_err(|e| e.to_string())?;
+        Ok((s.path.clone(), cipher))
     })?;
     let Some(fp) = app
         .dialog()
         .file()
         .set_title("Save an encrypted backup")
-        .set_file_name(format!("money-map-backup-{}.age", ymd(now_secs())))
+        .set_file_name(format!("{}{}.age", storage::BACKUP_PREFIX, ymd(now_secs())))
         .add_filter("money map file", &["age"])
         .blocking_save_file()
     else {
         return Ok(None);
     };
     let dest = fp.into_path().map_err(|e| e.to_string())?;
-    storage::copy_vault(&src, &dest).map_err(|e| e.to_string())?;
+    if storage::same_file(&src, &dest) {
+        return Err("Choose a different file for the backup".into());
+    }
+    storage::write_file(&dest, &cipher, false).map_err(|e| e.to_string())?;
     Ok(Some(dest.display().to_string()))
 }
 
 /// Called by the UI on user activity, to postpone auto-lock.
 #[tauri::command(async)]
 pub fn heartbeat(state: State<'_, AppState>) -> bool {
-    state.touch();
+    state.active();
     state.session.lock().unwrap().is_some()
 }
 

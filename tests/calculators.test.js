@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { byYear, freeLoanAccounts, laterPayments, loanPlan, mortgagePlan, newLoan, owed, payment } from "../src/lib/mortgage.js";
-import { forecast, holdings, paidIn, withdrawalFor } from "../src/lib/pension.js";
+import { forecast, holdings, paidIn, potValue, withdrawalFor } from "../src/lib/pension.js";
 import { addMonths, canTakePension, incomeTax, monthsBetween, statePensionDate } from "../src/lib/uk.js";
 
 const near = (a, b, by = 1) => assert.ok(Math.abs(a - b) <= by, `${a} is not within ${by} of ${b}`);
@@ -209,4 +209,11 @@ test("a new loan links to an account nothing else uses", () => {
   const d = { ...data, accounts, mortgages: [loan({ account_id: "a" })], loans: [newLoan(now, "x", accounts[1])] };
   assert.deepEqual(freeLoanAccounts(d).map((a) => a.id), ["c"]);
   assert.equal(d.loans[0].details.name, "b");
+});
+
+test("a linked pot that has been emptied counts as nothing", () => {
+  const pot = { account_id: "p", value: 50000_00 };
+  const linked = (entries) => ({ ...data, accounts: [{ id: "p", opening_balance: 0 }], entries });
+  assert.equal(potValue(linked([]), pot), 50000_00);
+  assert.equal(potValue(linked([{ account_id: "p", date: "2026-12-01", value: 0 }]), pot), 0);
 });

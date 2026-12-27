@@ -48,7 +48,7 @@
     try {
       const v = await api.unlock(passphrase);
       passphrase = "";
-      onUnlocked(v);
+      onUnlocked(v, chosen);
     } catch (err) {
       error = errText(err);
       await tick();
@@ -86,7 +86,7 @@
             <span>Continue Session<small>{last ? last.name : "No file opened on this computer yet"}</small></span>
           </button>
           <button class="signpost" onclick={loadFile}>
-            <span>Load from file<small>Open a money map file or a backup</small></span>
+            <span>Load from file<small>Open a money map file or restore a backup</small></span>
           </button>
           <button class="signpost" class:primary={!last} onclick={onGetStarted}>
             <span>Get Started<small>Set up a new money map</small></span>

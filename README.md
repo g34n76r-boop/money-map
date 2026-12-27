@@ -67,7 +67,8 @@ Also:
 
 - Auto-save a few seconds after each change, `Ctrl+S` to save now, `Ctrl+L` to lock
 - Auto-lock after a configurable idle time (default 5 minutes)
-- Encrypted backups to any location; the last three versions are also kept beside the file
+- Encrypted backups to any location; the last three versions are also kept beside the file.
+  Opening a backup makes a new file to work in and leaves the backup as it was
 - Change passphrase
 
 No bank imports, by design.
