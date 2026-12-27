@@ -2,7 +2,6 @@ mod commands;
 mod model;
 mod storage;
 
-use std::fs::File;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime};
@@ -26,7 +25,7 @@ pub struct Session {
     /// `saved_at` as it was in the file when it was unlocked.
     pub saved_at_on_unlock: u64,
     /// Held to keep other copies of the app out of this file.
-    pub mark: Option<File>,
+    pub mark: Option<storage::OpenMark>,
 }
 
 /// When the user was last active.

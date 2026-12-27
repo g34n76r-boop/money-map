@@ -1,7 +1,6 @@
 //! The only functions the web UI can call. Each is listed in build.rs and
 //! granted in capabilities/default.json. They all run off the main thread.
 
-use std::fs::File;
 use std::path::{Path, PathBuf};
 
 use age::secrecy::{ExposeSecret, SecretString};
@@ -103,7 +102,7 @@ fn write_recent(state: &AppState, path: &Path) {
 }
 
 /// Keeps other copies of the app out of the file while it is open here.
-fn mark_open(state: &AppState, path: &Path) -> Res<Option<File>> {
+fn mark_open(state: &AppState, path: &Path) -> Res<Option<storage::OpenMark>> {
     let Some(dir) = state.config_file.as_deref().and_then(Path::parent) else {
         return Ok(None);
     };

@@ -174,17 +174,28 @@ fn shift_backups(path: &Path, previous: &Path) -> std::io::Result<()> {
     fs::rename(previous, backup_path(path, 1))
 }
 
-/// Marks a vault as open, until the returned file is dropped, so that a second
+/// Marks a vault as open until it is dropped.
+pub struct OpenMark(File);
+
+impl Drop for OpenMark {
+    fn drop(&mut self) {
+        // Closing the file isn't enough: a program being started at that moment
+        // can hold a copy of it, and the lock with it.
+        let _ = self.0.unlock();
+    }
+}
+
+/// Marks a vault as open, until the returned mark is dropped, so that a second
 /// copy of the app can't overwrite it. The mark is an empty file in `dir`, not
 /// beside the vault. None if this system can't do it.
-pub fn mark_open(dir: &Path, vault: &Path) -> Result<Option<File>, StorageError> {
+pub fn mark_open(dir: &Path, vault: &Path) -> Result<Option<OpenMark>, StorageError> {
     let mut hash = DefaultHasher::new();
     real_path(vault).hash(&mut hash);
     let file = fs::create_dir_all(dir)
         .and_then(|()| File::create(dir.join(format!("{:016x}.lock", hash.finish()))));
     let Ok(file) = file else { return Ok(None) };
     match file.try_lock() {
-        Ok(()) => Ok(Some(file)),
+        Ok(()) => Ok(Some(OpenMark(file))),
         Err(TryLockError::WouldBlock) => Err(StorageError::Other(
             "This file is already open in another money map window. Close or lock it there first."
                 .into(),
@@ -362,6 +373,8 @@ mod tests {
         fs::write(&path, b"x").unwrap();
         assert!(mark_open(&locks, &path).is_err());
         assert!(mark_open(&locks, &dir.path().join("other.age")).is_ok());
+        // Released even while a copy of the lock file is open elsewhere.
+        let _copy = first.as_ref().unwrap().0.try_clone().unwrap();
         drop(first);
         assert!(mark_open(&locks, &path).unwrap().is_some());
     }
