@@ -6,12 +6,13 @@
   let { view, onChange, onError, currency = false } = $props();
   const s = $derived(view.data.settings);
 
-  async function save(changes) {
+  // `field` and `was` put an input back when its new value is refused.
+  async function save(changes, field, was) {
     try {
       onChange(await api.updateSettings({ ...s, ...changes }));
     } catch (e) {
+      if (field) field.value = was;
       onError(errText(e));
-      onChange(await api.get()); // put the field back
     }
   }
 </script>
@@ -32,12 +33,12 @@
     </label>
   {:else}
     <label class="inline">on day
-      <input class="day" type="number" min="1" max="31" value={s.check_in_day} onchange={(e) => save({ check_in_day: Number(e.currentTarget.value) })} />
+      <input class="day" type="number" min="1" max="31" value={s.check_in_day} onchange={(e) => save({ check_in_day: Number(e.currentTarget.value) }, e.currentTarget, s.check_in_day)} />
     </label>
   {/if}
   {#if currency}
     <label class="inline">Currency
-      <input class="day" maxlength="3" value={s.default_currency} onchange={(e) => save({ default_currency: e.currentTarget.value })} />
+      <input class="day" maxlength="3" value={s.default_currency} onchange={(e) => save({ default_currency: e.currentTarget.value }, e.currentTarget, s.default_currency)} />
     </label>
   {/if}
 </div>

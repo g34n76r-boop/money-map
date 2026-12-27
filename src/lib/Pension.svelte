@@ -32,7 +32,7 @@
 
   async function save() {
     // Keep the latest figure with the link, in case the account goes.
-    for (const p of form.pots) if (p.account_id) p.value = Math.max(0, potValue(data, p));
+    for (const p of form.pots) if (p.account_id) p.value = potValue(data, p);
     try {
       onChange(await api.savePension($state.snapshot(form)));
     } catch (err) {
@@ -198,7 +198,7 @@
       {#if accounts.length}
         <label>Value comes from<select bind:value={pot.account_id}><option value="">What I type here</option>{#each accounts as a (a.id)}<option value={a.id}>{a.name}</option>{/each}</select></label>
       {/if}
-      {#if linked && valueAt(data, linked)}
+      {#if linked && valueAt(data, linked) !== null}
         <div class="field"><span>Value now</span><p><strong>{money(potValue(data, pot))}</strong><small>From your latest data entry</small></p></div>
       {:else}
         <label>Value now<Figure bind:value={pot.value} label="Value of {pot.name}" {onError} /></label>

@@ -1,6 +1,6 @@
 <script>
-  import { api, errText } from "../api.js";
-  import { assetCategories, categoryOf, KINDS, isDebt } from "./finance.js";
+  import { api, errText, plural } from "../api.js";
+  import { assetCategories, categoryOf, entriesFor, KINDS, isDebt } from "./finance.js";
   import Symbol from "./Symbol.svelte";
 
   // `manage` adds archiving and deleting, for the settings page.
@@ -8,12 +8,13 @@
   let showArchived = $state(false);
   const shown = $derived(view.data.accounts.filter((a) => (manage ? showArchived || !a.archived : a.tracked && !a.archived)));
 
-  async function save(a, changes) {
+  // `field` is a text input to put back when its new value is refused.
+  async function save(a, changes, field) {
     try {
       onChange(await api.upsertAccount({ ...a, ...changes }));
     } catch (e) {
+      if (field) field.value = a.name;
       onError(errText(e));
-      onChange(await api.get()); // put the field back
     }
   }
   async function remove(a) {
@@ -23,7 +24,20 @@
       onError(errText(e));
     }
   }
-  const setKind = (a, kind) => save(a, { kind, track_returns: !!KINDS[kind].returns, main: !!KINDS[kind].main });
+  const applyKind = (a, kind) => save(a, { kind, track_returns: !!KINDS[kind].returns, main: !!KINDS[kind].main });
+
+  // Money owed is kept as negative values, so changing to or from a debt can
+  // turn what is recorded round. Ask first: { id, kind, count }.
+  let turning = $state(null);
+  function setKind(a, select) {
+    const kind = select.value, debt = isDebt({ kind });
+    const entries = entriesFor(view.data, a.id);
+    const latest = entries.at(-1)?.value ?? 0;
+    turning = null;
+    if (debt === isDebt(a) || (debt ? latest <= 0 : latest >= 0)) return applyKind(a, kind);
+    select.value = a.kind;
+    turning = { id: a.id, kind, count: entries.length };
+  }
 </script>
 
 <div class="scroll">
@@ -33,9 +47,9 @@
       {#each shown as a (a.id)}
         <tr class:archived={a.archived}>
           <td><span class="with-symbol"><Symbol name={a.kind} />
-            <input aria-label="Account name" value={a.name} maxlength="80" onchange={(e) => save(a, { name: e.currentTarget.value })} /></span></td>
+            <input aria-label="Account name" value={a.name} maxlength="80" onchange={(e) => save(a, { name: e.currentTarget.value }, e.currentTarget)} /></span></td>
           <td>
-            <select aria-label="Type of {a.name}" value={a.kind} onchange={(e) => setKind(a, e.currentTarget.value)}>
+            <select aria-label="Type of {a.name}" value={a.kind} onchange={(e) => setKind(a, e.currentTarget)}>
               {#each Object.entries(KINDS) as [k, info]}<option value={k}>{info.label}</option>{/each}
             </select>
           </td>
@@ -69,6 +83,15 @@
             </td>
           {/if}
         </tr>
+        {#if turning?.id === a.id}
+          <tr><td colspan="7">
+            <div class="row-form" role="alert">
+              <span>{turning.count === 1 ? "Its recorded figure" : `Its ${plural(turning.count, "recorded figure")}`} will count as money you {isDebt(turning) ? "owe" : "have"} instead of money you {isDebt(turning) ? "have" : "owe"}.</span>
+              <button class="primary" onclick={() => (applyKind(a, turning.kind), (turning = null))}>Change to {KINDS[turning.kind].label}</button>
+              <button class="link" onclick={() => (turning = null)}>Cancel</button>
+            </div>
+          </td></tr>
+        {/if}
       {:else}
         <tr><td colspan="7" class="muted">No tracked accounts yet. Go back a step to add some.</td></tr>
       {/each}

@@ -45,6 +45,10 @@ pub struct Vault {
     /// The other loans, on the Loans tab.
     #[serde(default)]
     pub loans: Vec<Loan>,
+    /// Set in copies made with Backup, so that opening one makes a new file
+    /// to work in and leaves the backup as it was.
+    #[serde(default)]
+    pub backup: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Zeroize, ZeroizeOnDrop, PartialEq)]
@@ -390,6 +394,8 @@ const TREATS: &[&str] = &[
     "Books and music",
     "Gifts",
 ];
+/// Kinds whose recorded values are money owed, kept as negative numbers.
+const DEBT_KINDS: &[&str] = &["credit", "loan"];
 pub const FLOW_KINDS: &[&str] = &["income", "spending", "transfer"];
 
 impl Vault {
@@ -425,6 +431,7 @@ impl Vault {
             pension: None,
             mortgages: Vec::new(),
             loans: Vec::new(),
+            backup: false,
         };
         v.fill_slots();
         v.add_treats();
@@ -487,6 +494,8 @@ impl Vault {
 
     /// Currency, opening balance and the date added are not the caller's to
     /// change: they are kept for an existing account and set for a new one.
+    /// Moving between money owned and money owed turns the recorded values
+    /// round if they have the wrong sign for the new kind.
     pub fn upsert_account(&mut self, mut a: Account) -> Result<(), String> {
         a.name = required_text(&a.name, 80, "Account name")?;
         if !ACCOUNT_KINDS.contains(&a.kind.as_str()) {
@@ -499,6 +508,10 @@ impl Vault {
             a.currency = old.currency.clone();
             a.opening_balance = old.opening_balance;
             a.added_on = old.added_on.clone();
+            let debt = |k: &str| DEBT_KINDS.contains(&k);
+            if debt(&a.kind) != debt(&old.kind) {
+                self.turn_entries(&a.id, debt(&a.kind));
+            }
         } else {
             a.currency = self.settings.default_currency.clone();
             a.opening_balance = 0;
@@ -508,6 +521,17 @@ impl Vault {
         }
         upsert(&mut self.accounts, a, |x| &x.id);
         Ok(())
+    }
+
+    fn turn_entries(&mut self, account_id: &str, debt: bool) {
+        let mine = |e: &&mut Entry| e.account_id == account_id;
+        // The latest entry decides for all, so that they keep their pattern.
+        let latest = self.entries.iter_mut().rfind(mine).map_or(0, |e| e.value);
+        if (debt && latest > 0) || (!debt && latest < 0) {
+            for e in self.entries.iter_mut().filter(mine) {
+                e.value = -e.value;
+            }
+        }
     }
 
     /// Delete an account with its planned flows and schedule. Refused once it
@@ -1235,6 +1259,32 @@ mod tests {
         assert!(v.delete_account(&ids[0]).is_err());
         v.delete_account(&ids[1]).unwrap();
         assert!(v.flows.is_empty());
+    }
+
+    #[test]
+    fn changing_to_a_debt_turns_the_values_round() {
+        let (mut v, ids) = vault_with(&["Card", "Main"]);
+        put(&mut v, entry(&ids[0], "2026-01-01", -20, 0)).unwrap();
+        put(&mut v, entry(&ids[0], "2026-02-01", 500, 0)).unwrap();
+        put(&mut v, entry(&ids[1], "2026-02-01", 900, 0)).unwrap();
+        let values = |v: &Vault| -> Vec<i64> { v.entries.iter().map(|e| e.value).collect() };
+        let set = |v: &mut Vault, kind: &str| {
+            let mut a = v.accounts[0].clone();
+            a.kind = kind.into();
+            v.upsert_account(a).unwrap();
+        };
+        set(&mut v, "savings");
+        assert_eq!(values(&v), [-20, 500, 900]);
+        set(&mut v, "credit");
+        assert_eq!(values(&v), [20, -500, 900]);
+        set(&mut v, "loan");
+        assert_eq!(values(&v), [20, -500, 900]);
+        set(&mut v, "checking");
+        assert_eq!(values(&v), [-20, 500, 900]);
+        // Already recorded as owed: nothing to turn round.
+        put(&mut v, entry(&ids[0], "2026-03-01", -700, 0)).unwrap();
+        set(&mut v, "credit");
+        assert_eq!(values(&v), [-20, 500, 900, -700]);
     }
 
     #[test]

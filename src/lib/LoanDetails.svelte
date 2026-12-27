@@ -88,7 +88,7 @@
 <section class="card" onchange={onSave}>
   <div class="card-head"><h3>Your current loan</h3>
     {#if removing}
-      <span>{loan ? "Remove this loan?" : "Remove this mortgage?"} <button class="link danger" onclick={onRemove}>Remove</button><button class="link" onclick={() => (removing = false)}>Keep</button></span>
+      <span>{loan ? "Remove this loan?" : "Remove this mortgage?"} <button class="link danger" onclick={() => ((removing = false), onRemove())}>Remove</button><button class="link" onclick={() => (removing = false)}>Keep</button></span>
     {:else}<button class="link danger" onclick={() => (removing = true)}>Remove</button>{/if}
   </div>
   {#if !plan}<p class="note">{left > 0 && from.balance && !loan ? "Add the interest rate to see your payments." : left > 0 ? `Fill in the amount you owe${loan ? ", the interest rate and the time left" : " and the interest rate"} to see your payments.` : "Fill in how long is left to see your payments."}</p>{/if}

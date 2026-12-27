@@ -12,10 +12,11 @@ export const SPREAD = 300;
 /** In the order they are drawn, chosen so that neighbouring colours differ. */
 export const ASSETS = [["shares", "Shares"], ["cash", "Cash"], ["property", "Property"], ["bonds", "Bonds"], ["other", "Other or not given"]];
 
-/** A pot's value now: its account's latest entry, or the figure typed in. */
+/** A pot's value now: its account's latest entry, even if that is nothing, or
+ *  the figure typed in. */
 export function potValue(data, pot) {
   const a = pot.account_id && data.accounts.find((x) => x.id === pot.account_id);
-  return (a && valueAt(data, a)) || pot.value;
+  return Math.max(0, (a ? valueAt(data, a) : null) ?? pot.value);
 }
 
 /** State Pension counted in the forecast, a year. */

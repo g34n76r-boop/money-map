@@ -102,8 +102,8 @@
     <p><span class="muted">Created</span> {when(view.data.created_at)}</p>
     <p><span class="muted">Last saved</span> {when(view.data.saved_at)}</p>
     <p class="muted small">
-      This is a standard <code>age</code> file. Backups are plain copies and stay encrypted.
-      To restore, open a backup copy with "Load from file". The three previous versions are kept beside the file as
+      This is a standard <code>age</code> file. Backups are encrypted with the same passphrase.
+      To restore one, open it with "Load from file" and choose where to keep the restored file. The backup itself stays as it is. The three previous versions are kept beside the file as
       <code>.bak1</code> to <code>.bak3</code>. You can also decrypt the file without this app:
       <code>age -d {view.file_name}</code>.
     </p>
