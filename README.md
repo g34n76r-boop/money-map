@@ -136,6 +136,7 @@ cd src-tauri && cargo test   # data rules, encryption and saving
 | `src-tauri/src/lib.rs` | App setup, session state, auto-lock, save on close |
 | `src-tauri/capabilities/default.json` | What the UI is allowed to do |
 | `src/` | Svelte 5 UI |
+| `src/lib/rules.json` | Account types and investment categories, read by both sides |
 | `src/lib/finance.js`, `src/lib/sankey.js` | Returns, check-in dates, chart data and layout |
 | `tools/make-topo.mjs` | Draws the contour background (`npm run topo`) |
 

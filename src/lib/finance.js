@@ -2,36 +2,15 @@
 // tests/finance.test.js. Money is in whole minor units (pence); dates are
 // YYYY-MM-DD strings.
 
-/** Everything the app knows about each kind of account. */
-export const KINDS = {
-  checking: { label: "Current account", group: "cash", main: true },
-  cash: { label: "Cash", group: "cash" },
-  savings: { label: "Savings", group: "savings" },
-  equities: { label: "Equities", group: "equities", returns: true },
-  investment: { label: "Mixed fund", group: "funds", returns: true },
-  pension: { label: "Pension", group: "funds", returns: true },
-  bonds: { label: "Bonds", group: "bonds", returns: true },
-  metals: { label: "Metals", group: "metals", returns: true },
-  crypto: { label: "Crypto", group: "crypto", returns: true },
-  property: { label: "Property", group: "property" },
-  other: { label: "Other", group: "other" },
-  credit: { label: "Credit card", debt: true },
-  loan: { label: "Loan or mortgage", debt: true },
-};
+import rules from "./rules.json" with { type: "json" };
+
+/** Everything the app knows about each kind of account. The backend reads the
+ *  same file. */
+export const KINDS = rules.kinds;
 
 /** The built-in investment categories in stacking order, bottom to top. The
  *  colours are checked in this order. */
-export const GROUPS = [
-  ["cash", "Cash"],
-  ["savings", "Savings"],
-  ["equities", "Equities"],
-  ["funds", "Funds and pensions"],
-  ["bonds", "Bonds"],
-  ["metals", "Metals"],
-  ["crypto", "Crypto"],
-  ["property", "Property"],
-  ["other", "Other"],
-];
+export const GROUPS = rules.groups;
 
 /** Investment categories: the built-in ones, with any new names, then the
  *  user's own just before "Other". [{ id, name, builtIn }] */
@@ -80,12 +59,20 @@ export function guessKind(name) {
 
 // ---- money -------------------------------------------------------------
 
-/** What the user typed as minor units, or null. Same rules as the backend. */
+/** What the user typed as minor units, or null. The backend only takes whole
+ *  numbers, so this is the one place that reads amounts. */
 export function parseAmount(s) {
   const m = /^([+-]?)(\d*)(?:\.(\d{0,2}))?$/.exec(String(s ?? "").replace(/[, ]/g, ""));
   if (!m || !(m[2] || m[3])) return null;
   const v = Number(m[2] || 0) * 100 + Number((m[3] ?? "").padEnd(2, "0"));
   return v > 1e14 ? null : m[1] === "-" ? -v : v;
+}
+
+/** The same for saving a form: refuses what it can't read. */
+export function amountOf(s) {
+  const v = parseAmount(s);
+  if (v === null) throw "Enter an amount such as 12.34";
+  return v;
 }
 
 // ---- dates ---------------------------------------------------------------
@@ -174,18 +161,12 @@ export const isDebt = (account) => !!KINDS[account.kind]?.debt;
 /** Oldest first (the backend keeps them sorted). */
 export const entriesFor = (data, id) => data.entries.filter((e) => e.account_id === id);
 
-/** Value at the end of `date` (or now). Accounts from the first prototype
- *  start from their opening balance and transactions. Null if unknown. */
-export function valueAt(data, account, date = "9999-12-31") {
-  const e = entriesFor(data, account.id).findLast((x) => x.date <= date);
-  if (e) return e.value;
-  const tx = data.transactions.filter((t) => t.account_id === account.id && t.date <= date);
-  if (!tx.length && !account.opening_balance) return null;
-  return tx.reduce((sum, t) => sum + t.amount, account.opening_balance);
-}
+/** Value at the end of `date` (or now). Null if unknown. */
+export const valueAt = (data, account, date = "9999-12-31") => entriesFor(data, account.id).findLast((e) => e.date <= date)?.value ?? null;
 
 /** Entries in date order with `paid_in` worked out for those that gave a total,
- *  and `invested`, the running total. The backend does the same on saving. */
+ *  and `invested`, the running total. The backend does the same on saving, and both
+ *  are tested against tests/settle-cases.json. */
 export function settle(entries) {
   let invested = 0;
   return entries.toSorted((a, b) => (a.date < b.date ? -1 : 1)).map((e) => {
@@ -218,30 +199,39 @@ export function returns(entries) {
   return { paidIn, withdrawn, gain, pct: paidIn > 0 ? (gain / paidIn) * 100 : null };
 }
 
+/** The months from one to another, inclusive, as YYYY-MM. */
+function monthsFrom(first, last) {
+  const list = [];
+  let [y, m] = first.split("-").map(Number);
+  for (let month = first; month <= last; month = `${y}-${pad(m)}`) {
+    list.push(month);
+    if (++m > 12) (m = 1), y++;
+  }
+  return list;
+}
+
 /** Month-end totals per group for the stacked chart, from the first record to
  *  the current month. Debts are left out. */
 export function diversification(data, today) {
   const accounts = activeAccounts(data).filter((a) => !isDebt(a) && a.currency === data.settings.default_currency);
-  const ids = new Set(accounts.map((a) => a.id));
-  const first = [...data.entries, ...data.transactions]
-    .filter((x) => ids.has(x.account_id))
-    .map((x) => x.date.slice(0, 7))
-    .sort()[0];
-  const rows = [];
-  if (!first) return { groups: [], rows };
-  let [y, m] = first.split("-").map(Number);
-  for (;;) {
-    const month = `${y}-${pad(m)}`;
-    if (month > today.slice(0, 7)) break;
+  const group = new Map(accounts.map((a) => [a.id, categoryOf(data, a)]));
+  // Oldest first, so one walk through them gives every month.
+  const entries = data.entries.filter((e) => group.has(e.account_id));
+  if (!entries.length) return { groups: [], rows: [] };
+  const latest = new Map();
+  let next = 0;
+  const rows = monthsFrom(entries[0].date.slice(0, 7), today.slice(0, 7)).map((month) => {
+    for (; next < entries.length && entries[next].date.slice(0, 7) <= month; next++) latest.set(entries[next].account_id, entries[next].value);
     const values = {};
-    for (const a of accounts) {
-      const g = categoryOf(data, a);
+    let total = 0;
+    for (const [id, value] of latest) {
       // An overdrawn account can't be a slice of a whole, so it counts as nil.
-      values[g] = (values[g] ?? 0) + Math.max(0, valueAt(data, a, `${month}-31`) ?? 0);
+      const v = Math.max(0, value), g = group.get(id);
+      values[g] = (values[g] ?? 0) + v;
+      total += v;
     }
-    rows.push({ month, values, total: Object.values(values).reduce((s, v) => s + v, 0) });
-    if (++m > 12) (m = 1), y++;
-  }
+    return { month, values, total };
+  });
   return { groups: assetCategories(data).filter((c) => rows.some((r) => r.values[c.id] > 0)), rows };
 }
 
@@ -270,6 +260,14 @@ export function tickStep(max, n = 4) {
   const raw = max / n || 1, p = 10 ** Math.floor(Math.log10(raw));
   return [1, 2, 5, 10].find((k) => k * p >= raw) * p;
 }
+
+/** The ticks from nothing to the first round step at or above `max`. */
+export function ticksTo(max, step = tickStep(max)) {
+  return Array.from({ length: Math.ceil(max / step) + 1 }, (_, i) => i * step);
+}
+
+/** The month under a chart: "Jan 2027" from "2027-01". */
+export const monthLabel = (month) => `${MONTHS[+month.slice(5) - 1]} ${month.slice(0, 4)}`;
 
 // ---- non-essential spending --------------------------------------------------
 
@@ -315,12 +313,7 @@ export function spendingByMonth(data, today) {
   const first = data.expenses[0]?.date.slice(0, 7);
   if (!first || first > today.slice(0, 7)) return [];
   const start = periodStart("year", today).slice(0, 7);
-  let [y, m] = (first > start ? first : start).split("-").map(Number);
-  const out = [];
-  for (;;) {
-    const month = `${y}-${pad(m)}`;
-    if (month > today.slice(0, 7)) return out;
-    out.push({ month, total: sumAmounts(data.expenses.filter((x) => x.date.startsWith(month) && x.date <= today)) });
-    if (++m > 12) (m = 1), y++;
-  }
+  return monthsFrom(first > start ? first : start, today.slice(0, 7)).map((month) => (
+    { month, total: sumAmounts(data.expenses.filter((x) => x.date.startsWith(month) && x.date <= today)) }
+  ));
 }

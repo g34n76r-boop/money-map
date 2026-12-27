@@ -1,0 +1,28 @@
+{
+  "kinds": {
+    "checking": {"label": "Current account", "group": "cash", "main": true},
+    "cash": {"label": "Cash", "group": "cash"},
+    "savings": {"label": "Savings", "group": "savings"},
+    "equities": {"label": "Equities", "group": "equities", "returns": true},
+    "investment": {"label": "Mixed fund", "group": "funds", "returns": true},
+    "pension": {"label": "Pension", "group": "funds", "returns": true},
+    "bonds": {"label": "Bonds", "group": "bonds", "returns": true},
+    "metals": {"label": "Metals", "group": "metals", "returns": true},
+    "crypto": {"label": "Crypto", "group": "crypto", "returns": true},
+    "property": {"label": "Property", "group": "property"},
+    "other": {"label": "Other", "group": "other"},
+    "credit": {"label": "Credit card", "debt": true},
+    "loan": {"label": "Loan or mortgage", "debt": true}
+  },
+  "groups": [
+    ["cash", "Cash"],
+    ["savings", "Savings"],
+    ["equities", "Equities"],
+    ["funds", "Funds and pensions"],
+    ["bonds", "Bonds"],
+    ["metals", "Metals"],
+    ["crypto", "Crypto"],
+    ["property", "Property"],
+    ["other", "Other"]
+  ]
+}

@@ -10,14 +10,19 @@ use age::secrecy::SecretString;
 use tauri::{Emitter, Manager};
 
 use model::Vault;
+use uuid::Uuid;
 
 /// An unlocked vault. Dropping it wipes the passphrase and the decrypted data.
 pub struct Session {
     pub path: PathBuf,
     pub passphrase: SecretString,
     pub vault: Vault,
-    /// Unsaved changes in memory.
-    pub dirty: bool,
+    /// Told apart from later sessions, in case a save outlasts this one.
+    pub id: Uuid,
+    /// Goes up with every change.
+    pub revision: u64,
+    /// The revision that is in the file.
+    pub saved_revision: u64,
     /// Whether this session already copied the previous file to `.bak1`.
     /// Backups are rotated once per session so they hold earlier sessions,
     /// not the last few autosaves.
@@ -82,11 +87,9 @@ impl AppState {
         if self.last_activity.lock().unwrap().idle() < limit {
             return;
         }
-        if s.dirty {
-            if let Err(e) = save_session(s) {
-                let _ = self.app.emit("save-failed", e);
-                return;
-            }
+        if let Err(e) = s.save() {
+            let _ = self.app.emit("save-failed", e);
+            return;
         }
         *guard = None;
         let _ = self.app.emit("vault-locked", "idle");
@@ -96,9 +99,7 @@ impl AppState {
     pub fn save_and_lock(&self) -> Result<(), String> {
         let mut guard = self.session.lock().unwrap();
         if let Some(s) = guard.as_mut() {
-            if s.dirty {
-                save_session(s)?;
-            }
+            s.save()?;
         }
         *guard = None; // wipes passphrase and data
         Ok(())
@@ -112,21 +113,64 @@ pub fn now_secs() -> u64 {
         .unwrap_or(0)
 }
 
-/// Save the session if it has unsaved changes.
-pub fn save_session(s: &mut Session) -> Result<u64, String> {
-    let previous = s.vault.saved_at;
-    s.vault.saved_at = now_secs();
-    match storage::write_vault(&s.path, &s.vault, &s.passphrase, !s.rotated) {
-        Ok(()) => {
-            s.rotated = true;
-            s.dirty = false;
-            Ok(s.vault.saved_at)
-        }
-        Err(e) => {
-            s.vault.saved_at = previous;
-            Err(e.to_string())
+/// Everything a save needs, copied so that the slow part runs without holding
+/// up other commands.
+pub struct Snapshot {
+    session: Uuid,
+    revision: u64,
+    vault: Vault,
+    passphrase: SecretString,
+}
+
+impl Snapshot {
+    pub fn seal(&self) -> Result<Vec<u8>, String> {
+        storage::seal(&self.vault, &self.passphrase).map_err(|e| e.to_string())
+    }
+}
+
+impl Session {
+    /// Whether there are changes that aren't in the file.
+    pub fn dirty(&self) -> bool {
+        self.revision != self.saved_revision
+    }
+
+    pub fn snapshot(&self) -> Snapshot {
+        let mut vault = self.vault.clone();
+        vault.saved_at = now_secs();
+        Snapshot {
+            session: self.id,
+            revision: self.revision,
+            vault,
+            passphrase: self.passphrase.clone(),
         }
     }
+
+    /// Put a sealed snapshot in the file, unless this session has already saved
+    /// something as new, or it belongs to an earlier session.
+    pub fn write(&mut self, snapshot: &Snapshot, cipher: &[u8]) -> Result<(), String> {
+        if snapshot.session != self.id || snapshot.revision <= self.saved_revision {
+            return Ok(());
+        }
+        storage::write_file(&self.path, cipher, !self.rotated).map_err(|e| e.to_string())?;
+        self.rotated = true;
+        self.saved_revision = snapshot.revision;
+        self.vault.saved_at = snapshot.vault.saved_at;
+        Ok(())
+    }
+
+    /// Save any changes now, holding on to the session throughout.
+    pub fn save(&mut self) -> Result<(), String> {
+        if !self.dirty() {
+            return Ok(());
+        }
+        let snapshot = self.snapshot();
+        self.write(&snapshot, &snapshot.seal()?)
+    }
+}
+
+include!("command_list.rs");
+macro_rules! handler {
+    ($($name:ident,)*) => { tauri::generate_handler![$(commands::$name),*] };
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -160,36 +204,7 @@ pub fn run() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![
-            commands::app_status,
-            commands::check_passphrase,
-            commands::pick_existing_vault,
-            commands::pick_new_vault,
-            commands::create_vault,
-            commands::unlock_vault,
-            commands::lock_vault,
-            commands::save_vault,
-            commands::get_vault,
-            commands::upsert_account,
-            commands::delete_account,
-            commands::reorder_accounts,
-            commands::upsert_flow,
-            commands::delete_flow,
-            commands::upsert_schedule_item,
-            commands::delete_schedule_item,
-            commands::save_entries,
-            commands::upsert_expense,
-            commands::delete_expense,
-            commands::save_category,
-            commands::delete_category,
-            commands::save_pension,
-            commands::save_mortgages,
-            commands::save_loans,
-            commands::update_settings,
-            commands::change_passphrase,
-            commands::backup_vault,
-            commands::heartbeat,
-        ]);
+        .invoke_handler(with_commands!(handler));
     #[cfg(target_os = "macos")]
     let builder = builder.menu(mac_menu).on_menu_event(|app, event| {
         if event.id() == QUIT {
@@ -253,5 +268,69 @@ mod tests {
         // Clock set back: the running time still counts.
         a.clock += 2 * hour;
         assert!(a.idle() < hour);
+    }
+
+    fn session(path: PathBuf) -> Session {
+        Session {
+            path,
+            passphrase: SecretString::from("a long test passphrase".to_string()),
+            vault: Vault::new(1),
+            id: Uuid::new_v4(),
+            revision: 1,
+            saved_revision: 0,
+            rotated: false,
+            saved_at_on_unlock: 0,
+            mark: None,
+        }
+    }
+
+    #[test]
+    fn a_slow_save_never_replaces_a_newer_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut s = session(dir.path().join("v.age"));
+        let minutes = |s: &Session| {
+            let v = storage::read_vault(&s.path, &s.passphrase).unwrap();
+            v.settings.auto_lock_minutes
+        };
+        let slow = s.snapshot();
+        let sealed = slow.seal().unwrap();
+        // Changed while the first save was being encrypted: still to be saved.
+        s.vault.settings.auto_lock_minutes = 9;
+        s.revision += 1;
+        s.write(&slow, &sealed).unwrap();
+        assert!(s.dirty());
+        assert_eq!(minutes(&s), 5);
+        s.save().unwrap();
+        assert!(!s.dirty());
+        // The same slow save arriving last changes nothing.
+        s.write(&slow, &sealed).unwrap();
+        assert_eq!(minutes(&s), 9);
+        // Nor does one from before the file was locked and opened again.
+        let mut again = session(s.path.clone());
+        again.saved_revision = 0;
+        again.write(&slow, &sealed).unwrap();
+        assert_eq!(minutes(&s), 9);
+    }
+
+    #[test]
+    fn every_command_is_granted_and_nothing_else() {
+        macro_rules! names {
+            ($($name:ident,)*) => { vec![$(stringify!($name)),*] };
+        }
+        let commands: Vec<&str> = with_commands!(names);
+        let file: serde_json::Value =
+            serde_json::from_str(include_str!("../capabilities/default.json")).unwrap();
+        let granted: Vec<&str> = file["permissions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|p| p.as_str())
+            .filter(|p| !p.starts_with("core:"))
+            .collect();
+        let wanted: Vec<String> = commands
+            .iter()
+            .map(|c| format!("allow-{}", c.replace('_', "-")))
+            .collect();
+        assert_eq!(granted, wanted);
     }
 }

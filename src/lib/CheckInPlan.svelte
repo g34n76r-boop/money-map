@@ -1,6 +1,6 @@
 <script>
   // How often to enter data, and on which day.
-  import { api, errText, niceDate, today } from "../api.js";
+  import { api, attempt, niceDate, today } from "../api.js";
   import { nextCheckIn, WEEKDAYS } from "./finance.js";
 
   let { view, onChange, onError, currency = false } = $props();
@@ -8,12 +8,7 @@
 
   // `field` and `was` put an input back when its new value is refused.
   async function save(changes, field, was) {
-    try {
-      onChange(await api.updateSettings({ ...s, ...changes }));
-    } catch (e) {
-      if (field) field.value = was;
-      onError(errText(e));
-    }
+    if (!(await attempt(() => api.updateSettings({ ...s, ...changes }), onChange, onError)) && field) field.value = was;
   }
 </script>
 

@@ -1,5 +1,5 @@
 <script>
-  import { api, errText, plural } from "../api.js";
+  import { api, attempt, plural } from "../api.js";
   import { assetCategories, categoryOf, entriesFor, KINDS, isDebt } from "./finance.js";
   import Symbol from "./Symbol.svelte";
 
@@ -10,20 +10,9 @@
 
   // `field` is a text input to put back when its new value is refused.
   async function save(a, changes, field) {
-    try {
-      onChange(await api.upsertAccount({ ...a, ...changes }));
-    } catch (e) {
-      if (field) field.value = a.name;
-      onError(errText(e));
-    }
+    if (!(await attempt(() => api.upsertAccount({ ...a, ...changes }), onChange, onError)) && field) field.value = a.name;
   }
-  async function remove(a) {
-    try {
-      onChange(await api.deleteAccount(a.id));
-    } catch (e) {
-      onError(errText(e));
-    }
-  }
+  const remove = (a) => attempt(() => api.deleteAccount(a.id), onChange, onError);
   const applyKind = (a, kind) => save(a, { kind, track_returns: !!KINDS[kind].returns, main: !!KINDS[kind].main });
 
   // Money owed is kept as negative values, so changing to or from a debt can

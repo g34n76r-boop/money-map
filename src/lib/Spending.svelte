@@ -1,7 +1,7 @@
 <script>
   // Records non-essential purchases one at a time.
-  import { api, money, centsToInput, errText, niceDate, today } from "../api.js";
-  import { parseAmount } from "./finance.js";
+  import { api, attempt, money, centsToInput, niceDate, today } from "../api.js";
+  import { amountOf, parseAmount } from "./finance.js";
   import TargetNote from "./TargetNote.svelte";
 
   let { view, onChange, onError, onManage } = $props();
@@ -25,26 +25,17 @@
 
   async function submit(e) {
     e.preventDefault();
-    try {
-      onChange(await api.upsertExpense({ ...form }));
-      // Keep the date: several things are often entered for the same day.
-      form = blank(form.id ? now : form.date);
-      itemInput?.focus();
-    } catch (err) {
-      onError(errText(err));
-    }
+    if (!(await attempt(() => api.upsertExpense({ ...form, amount: amountOf(form.amount) }), onChange, onError))) return;
+    // Keep the date: several things are often entered for the same day.
+    form = blank(form.id ? now : form.date);
+    itemInput?.focus();
   }
   function edit(x) {
     form = { id: x.id, date: x.date, item: x.item, category: nameOf(x.category_id), amount: centsToInput(x.amount) };
     itemInput?.focus();
   }
   async function remove(x) {
-    try {
-      onChange(await api.deleteExpense(x.id));
-      if (form.id === x.id) form = blank();
-    } catch (err) {
-      onError(errText(err));
-    }
+    if ((await attempt(() => api.deleteExpense(x.id), onChange, onError)) && form.id === x.id) form = blank();
   }
   async function setTarget(e) {
     const input = e.currentTarget;
@@ -54,11 +45,7 @@
       input.value = data.settings.spending_target ? centsToInput(data.settings.spending_target) : "";
       return;
     }
-    try {
-      onChange(await api.updateSettings({ ...data.settings, spending_target: v }));
-    } catch (err) {
-      onError(errText(err));
-    }
+    await attempt(() => api.updateSettings({ ...data.settings, spending_target: v }), onChange, onError);
   }
 </script>
 

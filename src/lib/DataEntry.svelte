@@ -1,6 +1,6 @@
 <script>
   import { untrack } from "svelte";
-  import { api, money, centsToInput, errText, niceDate, plural, today, tone } from "../api.js";
+  import { api, attempt, money, centsToInput, errText, niceDate, plural, today, tone } from "../api.js";
   import { checkInStatus, entriesFor, isDebt, parseAmount, returns, settle, trackedAccounts, typeLabel, valueAt } from "./finance.js";
   import PastMonths from "./PastMonths.svelte";
   import Symbol from "./Symbol.svelte";
@@ -98,10 +98,7 @@
         id: replacing?.id ?? "",
         account_id: id,
         date: draft.date,
-        value: centsToInput(typed.value),
-        paid_in: centsToInput(typed.paid_in),
-        withdrawn: centsToInput(typed.withdrawn),
-        invested_total: typed.invested_total === null ? null : centsToInput(typed.invested_total),
+        ...typed,
       }]);
       onChange(v);
       delete drafts[id];
@@ -118,12 +115,7 @@
   }
 
   async function remove(e) {
-    try {
-      onChange(await api.saveEntries([], [e.id]));
-      if (draft.date === e.date) delete drafts[account.id];
-    } catch (err) {
-      onError(errText(err));
-    }
+    if ((await attempt(() => api.saveEntries([], [e.id]), onChange, onError)) && draft.date === e.date) delete drafts[account.id];
   }
 
   function open(id) {
@@ -138,11 +130,7 @@
     [shown[i], shown[j]] = [shown[j], shown[i]];
     // Untracked and archived accounts go after the ones on the tabs.
     const rest = data.accounts.map((a) => a.id).filter((id) => !shown.includes(id));
-    try {
-      onChange(await api.reorderAccounts([...shown, ...rest]));
-    } catch (err) {
-      onError(errText(err));
-    }
+    await attempt(() => api.reorderAccounts([...shown, ...rest]), onChange, onError);
   }
   const signed = (v) => `${v > 0 ? "+" : ""}${money(v, account.currency)}`;
 </script>

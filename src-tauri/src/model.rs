@@ -4,6 +4,9 @@
 //! way floating point does. Every struct wipes its contents from memory when
 //! it is dropped.
 
+use std::collections::HashMap;
+use std::sync::LazyLock;
+
 use serde::{Deserialize, Serialize};
 use zeroize::{Zeroize, ZeroizeOnDrop};
 
@@ -21,9 +24,6 @@ pub struct Vault {
     pub settings: Settings,
     pub accounts: Vec<Account>,
     pub categories: Vec<Category>,
-    /// Written by format 1. No screen edits these any more, but they are kept
-    /// so that upgrading never loses data.
-    pub transactions: Vec<Transaction>,
     /// The planned monthly cashflow, drawn as the Sankey diagram.
     #[serde(default)]
     pub flows: Vec<Flow>,
@@ -133,11 +133,9 @@ impl Default for Settings {
 pub struct Account {
     pub id: String,
     pub name: String,
-    /// One of ACCOUNT_KINDS.
+    /// One of the kinds in `src/lib/rules.json`.
     pub kind: String,
     pub currency: String,
-    /// Balance before the first recorded transaction, in minor units.
-    pub opening_balance: i64,
     pub archived: bool,
     /// Whether figures are recorded for this account at each check-in.
     #[serde(default = "yes")]
@@ -162,25 +160,12 @@ pub struct Category {
     pub name: String,
     /// income or expense for cashflow headings, treat for non-essentials, or
     /// asset for investment categories. The built-in investment categories are
-    /// listed here only once renamed, with their id from ASSET_CATEGORIES.
+    /// listed here only once renamed, with their id from `rules.json`.
     pub kind: String,
     /// Picks its starting chart colour. Kept with the category so that
     /// removing one doesn't recolour the rest. None in older files.
     #[serde(default)]
     pub slot: Option<u32>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, Zeroize, ZeroizeOnDrop, PartialEq)]
-pub struct Transaction {
-    pub id: String,
-    pub account_id: String,
-    /// YYYY-MM-DD.
-    pub date: String,
-    pub payee: String,
-    pub memo: String,
-    /// Signed minor units: negative is money out, positive is money in.
-    pub amount: i64,
-    pub category_id: Option<String>,
 }
 
 /// A planned monthly movement of money.
@@ -356,33 +341,31 @@ pub struct Loan {
     pub details: Mortgage,
 }
 
-pub const ACCOUNT_KINDS: &[&str] = &[
-    "checking",
-    "cash",
-    "savings",
-    "equities",
-    "investment",
-    "pension",
-    "bonds",
-    "metals",
-    "crypto",
-    "property",
-    "other",
-    "credit",
-    "loan",
-];
-/// Built-in investment categories, as in GROUPS in `src/lib/finance.js`.
-pub const ASSET_CATEGORIES: &[(&str, &str)] = &[
-    ("cash", "Cash"),
-    ("savings", "Savings"),
-    ("equities", "Equities"),
-    ("funds", "Funds and pensions"),
-    ("bonds", "Bonds"),
-    ("metals", "Metals"),
-    ("crypto", "Crypto"),
-    ("property", "Property"),
-    ("other", "Other"),
-];
+/// The kinds of account and the built-in investment categories, which the UI
+/// reads from the same file.
+#[derive(Deserialize)]
+struct Rules {
+    kinds: HashMap<String, Kind>,
+    /// (id, name)
+    groups: Vec<(String, String)>,
+}
+#[derive(Deserialize)]
+struct Kind {
+    /// Its recorded values are money owed, kept as negative numbers.
+    #[serde(default)]
+    debt: bool,
+}
+static RULES: LazyLock<Rules> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../../src/lib/rules.json")).expect("rules.json is valid")
+});
+
+fn is_debt(kind: &str) -> bool {
+    RULES.kinds.get(kind).is_some_and(|k| k.debt)
+}
+fn is_built_in(category: &str) -> bool {
+    RULES.groups.iter().any(|(id, _)| id == category)
+}
+
 /// Spending categories to start from.
 const TREATS: &[&str] = &[
     "Tech",
@@ -394,9 +377,7 @@ const TREATS: &[&str] = &[
     "Books and music",
     "Gifts",
 ];
-/// Kinds whose recorded values are money owed, kept as negative numbers.
-const DEBT_KINDS: &[&str] = &["credit", "loan"];
-pub const FLOW_KINDS: &[&str] = &["income", "spending", "transfer"];
+const FLOW_KINDS: &[&str] = &["income", "spending", "transfer"];
 
 impl Vault {
     pub fn new(now: u64) -> Self {
@@ -423,7 +404,6 @@ impl Vault {
                 cat("Health", "expense"),
                 cat("Other", "expense"),
             ],
-            transactions: Vec::new(),
             flows: Vec::new(),
             schedule: Vec::new(),
             entries: Vec::new(),
@@ -452,8 +432,7 @@ impl Vault {
         for i in 0..self.categories.len() {
             let c = &self.categories[i];
             // Built-in investment categories have colours of their own.
-            let built_in = ASSET_CATEGORIES.iter().any(|(b, _)| *b == c.id);
-            if c.slot.is_none() && !built_in {
+            if c.slot.is_none() && !is_built_in(&c.id) {
                 self.categories[i].slot = self.free_slot(&c.kind);
             }
         }
@@ -492,13 +471,13 @@ impl Vault {
         self.accounts.iter().any(|a| a.id == id)
     }
 
-    /// Currency, opening balance and the date added are not the caller's to
+    /// Currency and the date added are not the caller's to
     /// change: they are kept for an existing account and set for a new one.
     /// Moving between money owned and money owed turns the recorded values
     /// round if they have the wrong sign for the new kind.
     pub fn upsert_account(&mut self, mut a: Account) -> Result<(), String> {
         a.name = required_text(&a.name, 80, "Account name")?;
-        if !ACCOUNT_KINDS.contains(&a.kind.as_str()) {
+        if !RULES.kinds.contains_key(&a.kind) {
             return Err("Unknown account type".into());
         }
         if !a.category_id.is_empty() && !self.has_asset_category(&a.category_id) {
@@ -506,15 +485,12 @@ impl Vault {
         }
         if let Some(old) = self.accounts.iter().find(|x| x.id == a.id) {
             a.currency = old.currency.clone();
-            a.opening_balance = old.opening_balance;
             a.added_on = old.added_on.clone();
-            let debt = |k: &str| DEBT_KINDS.contains(&k);
-            if debt(&a.kind) != debt(&old.kind) {
-                self.turn_entries(&a.id, debt(&a.kind));
+            if is_debt(&a.kind) != is_debt(&old.kind) {
+                self.turn_entries(&a.id, is_debt(&a.kind));
             }
         } else {
             a.currency = self.settings.default_currency.clone();
-            a.opening_balance = 0;
             if !valid_date(&a.added_on) {
                 return Err("Date must be YYYY-MM-DD".into());
             }
@@ -537,9 +513,7 @@ impl Vault {
     /// Delete an account with its planned flows and schedule. Refused once it
     /// has recorded history, which archiving keeps.
     pub fn delete_account(&mut self, id: &str) -> Result<(), String> {
-        if self.entries.iter().any(|e| e.account_id == id)
-            || self.transactions.iter().any(|t| t.account_id == id)
-        {
+        if self.entries.iter().any(|e| e.account_id == id) {
             return Err("This account has recorded history. Archive it instead.".into());
         }
         self.flows
@@ -584,6 +558,7 @@ impl Vault {
         if !self.has_account(&f.account_id) {
             return Err("Choose an account".into());
         }
+        sane_amount(f.amount)?;
         if f.amount <= 0 {
             return Err("Enter a monthly amount above zero".into());
         }
@@ -633,7 +608,7 @@ impl Vault {
     }
 
     fn has_asset_category(&self, id: &str) -> bool {
-        ASSET_CATEGORIES.iter().any(|(i, _)| *i == id)
+        is_built_in(id)
             || self
                 .categories
                 .iter()
@@ -646,7 +621,7 @@ impl Vault {
             return Err("Unknown kind of category".into());
         }
         let name = required_text(name, 60, "Category")?;
-        let built_in = |i: &str| kind == "asset" && ASSET_CATEGORIES.iter().any(|(b, _)| *b == i);
+        let built_in = |i: &str| kind == "asset" && is_built_in(i);
         let listed = |i: &str| self.categories.iter().any(|c| c.kind == kind && c.id == i);
         if !id.is_empty() && !built_in(id) && !listed(id) {
             return Err("That category no longer exists".into());
@@ -657,9 +632,10 @@ impl Vault {
             .iter()
             .any(|c| c.kind == kind && c.id != id && same(&c.name))
             || (kind == "asset"
-                && ASSET_CATEGORIES
+                && RULES
+                    .groups
                     .iter()
-                    .any(|(b, n)| *b != id && !listed(b) && same(n)));
+                    .any(|(b, n)| b != id && !listed(b) && same(n)));
         if taken {
             return Err(format!("You already have a category called {name}"));
         }
@@ -695,7 +671,7 @@ impl Vault {
         else {
             return Err("That category no longer exists".into());
         };
-        if ASSET_CATEGORIES.iter().any(|(b, _)| *b == id) {
+        if is_built_in(id) {
             return Err("This category can be renamed but not removed".into());
         }
         let target_ok = move_to != id
@@ -754,6 +730,7 @@ impl Vault {
             return Err("Choose an account".into());
         }
         s.name = required_text(&s.name, 80, "Name")?;
+        sane_amount(s.amount)?;
         if s.amount == 0 {
             return Err("Enter an amount above zero".into());
         }
@@ -794,6 +771,14 @@ impl Vault {
             if !valid_date(&e.date) {
                 return Err("Date must be YYYY-MM-DD".into());
             }
+            for v in [
+                e.value,
+                e.paid_in,
+                e.withdrawn,
+                e.invested_total.unwrap_or(0),
+            ] {
+                sane_amount(v)?;
+            }
             if e.paid_in < 0 || e.withdrawn < 0 || e.invested_total.is_some_and(|t| t < 0) {
                 return Err(
                     "Money put in and taken out can't be negative. If you took money out, enter it as withdrawn."
@@ -815,7 +800,8 @@ impl Vault {
 
     /// Work out `paid_in` for entries that gave a total, from the entries
     /// before them, so that adding older ones never counts money twice.
-    /// Mirrored by settle() in `src/lib/finance.js`.
+    /// The UI does the same in settle() in `src/lib/finance.js`, and both are
+    /// tested against `tests/settle-cases.json`.
     fn settle(&mut self) -> Result<(), String> {
         for a in &self.accounts {
             let mut sum = 0;
@@ -841,6 +827,7 @@ impl Vault {
             return Err("Date must be YYYY-MM-DD".into());
         }
         x.item = required_text(&x.item, 120, "Item")?;
+        sane_amount(x.amount)?;
         if x.amount <= 0 {
             return Err("Enter an amount above zero".into());
         }
@@ -982,6 +969,7 @@ impl Vault {
         if !(1..=last_day).contains(&s.check_in_day) {
             return Err("Choose a valid day for entering data".into());
         }
+        sane_amount(s.spending_target)?;
         if s.spending_target < 0 {
             return Err("The spending target can't be negative".into());
         }
@@ -1127,41 +1115,14 @@ fn valid_date(s: &str) -> bool {
     (1900..=9999).contains(&y) && d >= 1 && d <= days
 }
 
-/// Parse a decimal amount typed by the user ("-12.5", "1,234.56") into minor
-/// units, without going through floating point.
-pub fn parse_amount(s: &str) -> Result<i64, String> {
-    let err = || "Enter an amount such as 12.34".to_string();
-    let t: String = s
-        .trim()
-        .chars()
-        .filter(|c| *c != ',' && *c != ' ')
-        .collect();
-    let (neg, t) = match t.strip_prefix('-') {
-        Some(rest) => (true, rest.to_string()),
-        None => (false, t.strip_prefix('+').unwrap_or(&t).to_string()),
-    };
-    let (whole, frac) = t.split_once('.').unwrap_or((&t, ""));
-    if (whole.is_empty() && frac.is_empty())
-        || frac.len() > 2
-        || !whole.chars().all(|c| c.is_ascii_digit())
-        || !frac.chars().all(|c| c.is_ascii_digit())
-    {
-        return Err(err());
-    }
-    let w: i64 = if whole.is_empty() {
-        0
+/// Any amount of money: at most a trillion pounds either way, so that totals
+/// can't overflow.
+fn sane_amount(v: i64) -> Result<(), String> {
+    if (-100_000_000_000_000..=100_000_000_000_000).contains(&v) {
+        Ok(())
     } else {
-        whole.parse().map_err(|_| err())?
-    };
-    let f: i64 = format!("{frac:0<2}").parse().map_err(|_| err())?;
-    let v = w
-        .checked_mul(100)
-        .and_then(|x| x.checked_add(f))
-        .ok_or_else(err)?;
-    if v > 100_000_000_000_000 {
-        return Err("Amount is too large".into());
+        Err("Amount is too large".into())
     }
-    Ok(if neg { -v } else { v })
 }
 
 #[cfg(test)]
@@ -1169,17 +1130,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn amounts() {
-        assert_eq!(parse_amount("12.34"), Ok(1234));
-        assert_eq!(parse_amount("-12.5"), Ok(-1250));
-        assert_eq!(parse_amount("1,234"), Ok(123400));
-        assert_eq!(parse_amount(".5"), Ok(50));
-        assert_eq!(parse_amount("+7"), Ok(700));
-        assert!(parse_amount("1.234").is_err());
-        assert!(parse_amount("abc").is_err());
-        assert!(parse_amount("").is_err());
-        assert!(parse_amount("-").is_err());
-        assert!(parse_amount("1e5").is_err());
+    fn huge_amounts_are_refused() {
+        let (mut v, ids) = vault_with(&["A"]);
+        assert!(put(&mut v, entry(&ids[0], "2026-01-01", i64::MAX, 0)).is_err());
+        assert!(put(&mut v, entry(&ids[0], "2026-01-01", i64::MIN, 0)).is_err());
+        assert!(v.entries.is_empty());
     }
 
     #[test]
@@ -1196,7 +1151,6 @@ mod tests {
             name: name.into(),
             kind: "checking".into(),
             currency: String::new(),
-            opening_balance: 0,
             archived: false,
             tracked: true,
             track_returns: false,
@@ -1246,12 +1200,9 @@ mod tests {
         let (mut v, ids) = vault_with(&[" Main ", "Shares"]);
         assert_eq!(v.accounts[0].name, "Main");
         assert_eq!(v.accounts[0].currency, "GBP");
-        v.accounts[0].opening_balance = 1000;
         let mut a = v.accounts[0].clone();
-        a.opening_balance = 5;
         a.currency = "XXX".into();
         v.upsert_account(a).unwrap();
-        assert_eq!(v.accounts[0].opening_balance, 1000);
         assert_eq!(v.accounts[0].currency, "GBP");
 
         v.upsert_flow(transfer(&ids[0], &ids[1]), "").unwrap();
@@ -1673,18 +1624,16 @@ mod tests {
         assert!(v.loans[0].details.account_id.is_empty());
     }
 
-    /// A file written by the first prototype still opens, with nothing lost.
+    /// Files from before some settings existed open with the defaults, and
+    /// parts of the file that are no longer used are ignored.
     #[test]
-    fn reads_format_1() {
-        let json = r#"{"format_version":1,"created_at":1,"saved_at":2,
+    fn reads_older_files() {
+        let json = r#"{"format_version":2,"created_at":1,"saved_at":2,
           "settings":{"auto_lock_minutes":9,"default_currency":"USD"},
-          "accounts":[{"id":"a","name":"Main","kind":"checking","currency":"USD","opening_balance":100,"archived":false}],
-          "categories":[],
-          "transactions":[{"id":"t","account_id":"a","date":"2026-01-02","payee":"Shop","memo":"","amount":-5,"category_id":null}]}"#;
+          "accounts":[{"id":"a","name":"Main","kind":"checking","currency":"USD","opening_balance":0,"archived":false}],
+          "categories":[],"transactions":[]}"#;
         let mut v: Vault = serde_json::from_str(json).unwrap();
         v.upgrade();
-        assert_eq!(v.format_version, FORMAT_VERSION);
-        assert_eq!(v.transactions.len(), 1);
         assert_eq!(v.settings.check_in_every, "monthly");
         assert!(v.settings.setup_completed_on.is_empty());
         assert!(v.accounts[0].tracked);
@@ -1693,5 +1642,29 @@ mod tests {
         assert!(v.pension.is_none() && v.mortgages.is_empty() && v.loans.is_empty());
         assert!(v.accounts[0].category_id.is_empty());
         assert_eq!(v.categories.len(), TREATS.len());
+    }
+
+    /// The UI works these out too, and is tested against the same file.
+    #[test]
+    fn settles_as_the_ui_does() {
+        #[derive(Deserialize)]
+        struct Case {
+            entries: Vec<(String, i64, Option<i64>)>,
+            paid_in: Option<Vec<i64>>,
+        }
+        let cases: Vec<Case> =
+            serde_json::from_str(include_str!("../../tests/settle-cases.json")).unwrap();
+        for case in cases {
+            let (mut v, ids) = vault_with(&["A"]);
+            v.accounts[0].track_returns = true;
+            let list = case.entries.iter().map(|(date, paid_in, total)| {
+                let mut e = entry(&ids[0], date, 1, *paid_in);
+                e.invested_total = *total;
+                e
+            });
+            let done = v.save_entries(list.collect(), &[]);
+            let got: Vec<i64> = v.entries.iter().map(|e| e.paid_in).collect();
+            assert_eq!(done.ok().map(|()| got), case.paid_in);
+        }
     }
 }

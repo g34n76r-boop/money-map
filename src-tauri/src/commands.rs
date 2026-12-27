@@ -1,4 +1,4 @@
-//! The only functions the web UI can call. Each is listed in build.rs and
+//! The only functions the web UI can call. Each is listed in command_list.rs and
 //! granted in capabilities/default.json. They all run off the main thread.
 
 use std::path::{Path, PathBuf};
@@ -7,12 +7,13 @@ use age::secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 use tauri_plugin_dialog::DialogExt;
+use uuid::Uuid;
 use zeroize::Zeroizing;
 
 use crate::model::{
-    self, Account, Entry, Expense, Flow, Loan, Mortgage, Pension, ScheduleItem, Settings, Vault,
+    Account, Entry, Expense, Flow, Loan, Mortgage, Pension, ScheduleItem, Settings, Vault,
 };
-use crate::{now_secs, save_session, storage, AppState, Session};
+use crate::{now_secs, storage, AppState, Session};
 
 type Res<T> = Result<T, String>;
 
@@ -41,7 +42,7 @@ fn view(s: &Session) -> VaultView<'_> {
         path: s.path.display().to_string(),
         file_name: file_name(&s.path),
         data: &s.vault,
-        dirty: s.dirty,
+        dirty: s.dirty(),
         saved_at_on_unlock: s.saved_at_on_unlock,
     }
 }
@@ -64,7 +65,7 @@ fn with_session<T>(state: &AppState, f: impl FnOnce(&mut Session) -> Res<T>) -> 
 fn mutate(state: &AppState, f: impl FnOnce(&mut Vault) -> Res<()>) -> Res<serde_json::Value> {
     with_session(state, |s| {
         f(&mut s.vault)?;
-        s.dirty = true;
+        s.revision += 1;
         serde_json::to_value(view(s)).map_err(|e| e.to_string())
     })
 }
@@ -242,12 +243,14 @@ pub fn create_vault(
         path: path.clone(),
         passphrase: pass,
         vault: Vault::new(now_secs()),
-        dirty: true,
+        id: Uuid::new_v4(),
+        revision: 1,
+        saved_revision: 0,
         rotated: true,
         saved_at_on_unlock: 0,
         mark,
     };
-    save_session(&mut s)?;
+    s.save()?;
     write_recent(&state, &path);
     state.touch();
     let mut guard = state.session.lock().unwrap();
@@ -282,7 +285,9 @@ pub fn unlock_vault(
         passphrase: pass,
         saved_at_on_unlock: vault.saved_at,
         vault,
-        dirty: false,
+        id: Uuid::new_v4(),
+        revision: 0,
+        saved_revision: 0,
         rotated: false,
         mark,
     };
@@ -291,7 +296,8 @@ pub fn unlock_vault(
         s.mark = mark_open(&state, &dest)?;
         s.vault.backup = false;
         s.path = dest;
-        save_session(&mut s)?;
+        s.revision += 1;
+        s.save()?;
         *state.selected.lock().unwrap() = Some(s.path.clone());
     }
     write_recent(&state, &s.path);
@@ -324,21 +330,30 @@ pub fn lock_vault(state: State<'_, AppState>) -> Res<()> {
     state.save_and_lock()
 }
 
-#[tauri::command(async)]
-pub fn save_vault(state: State<'_, AppState>) -> Res<u64> {
-    with_session(&state, |s| {
-        if s.dirty {
-            save_session(s)
-        } else {
-            Ok(s.vault.saved_at)
-        }
-    })
+#[derive(Serialize)]
+pub struct Saved {
+    saved_at: u64,
+    /// Whether something changed while it was saving.
+    dirty: bool,
 }
 
+/// Save any changes. Encrypting takes a second or so, and happens without
+/// holding the session, so that other changes don't have to wait.
 #[tauri::command(async)]
-pub fn get_vault(state: State<'_, AppState>) -> Res<serde_json::Value> {
-    with_session(&state, |s| {
-        serde_json::to_value(view(s)).map_err(|e| e.to_string())
+pub fn save_vault(state: State<'_, AppState>) -> Res<Saved> {
+    let snapshot = with_session(&state, |s| Ok(s.dirty().then(|| s.snapshot())))?;
+    let sealed = match &snapshot {
+        Some(snapshot) => Some((snapshot, snapshot.seal()?)),
+        None => None,
+    };
+    let mut guard = state.session.lock().unwrap();
+    let s = guard.as_mut().ok_or("The vault is locked")?;
+    if let Some((snapshot, cipher)) = &sealed {
+        s.write(snapshot, cipher)?;
+    }
+    Ok(Saved {
+        saved_at: s.vault.saved_at,
+        dirty: s.dirty(),
     })
 }
 
@@ -366,7 +381,6 @@ pub fn upsert_account(state: State<'_, AppState>, account: AccountInput) -> Res<
             name: account.name,
             kind: account.kind,
             currency: String::new(),
-            opening_balance: 0,
             archived: account.archived,
             tracked: account.tracked,
             track_returns: account.track_returns,
@@ -397,12 +411,11 @@ pub struct FlowInput {
     /// Income source or spending heading.
     #[serde(default)]
     name: String,
-    amount: String,
+    amount: i64,
 }
 
 #[tauri::command(async)]
 pub fn upsert_flow(state: State<'_, AppState>, flow: FlowInput) -> Res<serde_json::Value> {
-    let amount = model::parse_amount(&flow.amount)?;
     mutate(&state, |v| {
         v.upsert_flow(
             Flow {
@@ -411,7 +424,7 @@ pub fn upsert_flow(state: State<'_, AppState>, flow: FlowInput) -> Res<serde_jso
                 account_id: flow.account_id,
                 category_id: None,
                 to_account_id: flow.to_account_id,
-                amount,
+                amount: flow.amount,
             },
             &flow.name,
         )
@@ -426,38 +439,12 @@ pub fn delete_flow(state: State<'_, AppState>, id: String) -> Res<serde_json::Va
     })
 }
 
-#[derive(Deserialize)]
-pub struct ScheduleInput {
-    #[serde(default)]
-    id: String,
-    account_id: String,
-    name: String,
-    /// Signed: negative leaves the account.
-    amount: String,
-    frequency: String,
-    day: u32,
-    month: u32,
-    subscription: bool,
-}
-
 #[tauri::command(async)]
 pub fn upsert_schedule_item(
     state: State<'_, AppState>,
-    item: ScheduleInput,
+    item: ScheduleItem,
 ) -> Res<serde_json::Value> {
-    let amount = model::parse_amount(&item.amount)?;
-    mutate(&state, |v| {
-        v.upsert_schedule_item(ScheduleItem {
-            id: item.id,
-            account_id: item.account_id,
-            name: item.name,
-            amount,
-            frequency: item.frequency,
-            day: item.day,
-            month: item.month,
-            subscription: item.subscription,
-        })
-    })
+    mutate(&state, |v| v.upsert_schedule_item(item))
 }
 
 #[tauri::command(async)]
@@ -468,44 +455,13 @@ pub fn delete_schedule_item(state: State<'_, AppState>, id: String) -> Res<serde
     })
 }
 
-#[derive(Deserialize)]
-pub struct EntryInput {
-    #[serde(default)]
-    id: String,
-    account_id: String,
-    date: String,
-    value: String,
-    paid_in: String,
-    withdrawn: String,
-    /// Given instead of `paid_in` when the user typed the total so far.
-    invested_total: Option<String>,
-}
-
 #[tauri::command(async)]
 pub fn save_entries(
     state: State<'_, AppState>,
-    entries: Vec<EntryInput>,
+    entries: Vec<Entry>,
     remove: Vec<String>,
 ) -> Res<serde_json::Value> {
-    let list = entries
-        .into_iter()
-        .map(|e| {
-            Ok(Entry {
-                value: model::parse_amount(&e.value)?,
-                paid_in: model::parse_amount(&e.paid_in)?,
-                withdrawn: model::parse_amount(&e.withdrawn)?,
-                invested_total: e
-                    .invested_total
-                    .as_deref()
-                    .map(model::parse_amount)
-                    .transpose()?,
-                id: e.id,
-                account_id: e.account_id,
-                date: e.date,
-            })
-        })
-        .collect::<Res<Vec<_>>>()?;
-    mutate(&state, |v| v.save_entries(list, &remove))
+    mutate(&state, |v| v.save_entries(entries, &remove))
 }
 
 #[derive(Deserialize)]
@@ -516,12 +472,11 @@ pub struct ExpenseInput {
     item: String,
     /// The category's name; a new one is created.
     category: String,
-    amount: String,
+    amount: i64,
 }
 
 #[tauri::command(async)]
 pub fn upsert_expense(state: State<'_, AppState>, expense: ExpenseInput) -> Res<serde_json::Value> {
-    let amount = model::parse_amount(&expense.amount)?;
     mutate(&state, |v| {
         v.upsert_expense(
             Expense {
@@ -529,7 +484,7 @@ pub fn upsert_expense(state: State<'_, AppState>, expense: ExpenseInput) -> Res<
                 date: expense.date,
                 item: expense.item,
                 category_id: String::new(),
-                amount,
+                amount: expense.amount,
             },
             &expense.category,
         )
@@ -614,7 +569,8 @@ pub fn change_passphrase(
             return Err("Choose a stronger passphrase".into());
         }
         let old = std::mem::replace(&mut s.passphrase, new);
-        if let Err(e) = save_session(s) {
+        s.revision += 1; // so that a save under way with the old one is dropped
+        if let Err(e) = s.save() {
             s.passphrase = old;
             return Err(e);
         }
@@ -626,13 +582,9 @@ pub fn change_passphrase(
 /// It is encrypted before asking, in case the vault locks in the meantime.
 #[tauri::command(async)]
 pub fn backup_vault(app: tauri::AppHandle, state: State<'_, AppState>) -> Res<Option<String>> {
-    let (src, cipher) = with_session(&state, |s| {
-        let mut copy = s.vault.clone();
-        copy.backup = true;
-        copy.saved_at = now_secs();
-        let cipher = storage::seal(&copy, &s.passphrase).map_err(|e| e.to_string())?;
-        Ok((s.path.clone(), cipher))
-    })?;
+    let (src, mut copy) = with_session(&state, |s| Ok((s.path.clone(), s.snapshot())))?;
+    copy.vault.backup = true;
+    let cipher = copy.seal()?;
     let Some(fp) = app
         .dialog()
         .file()

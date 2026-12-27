@@ -1,7 +1,7 @@
 <script>
   // Settings: rename, add and remove investment or spending categories.
   import { tick } from "svelte";
-  import { api, errText, plural } from "../api.js";
+  import { api, attempt, plural } from "../api.js";
   import { assetCategories, categoryOf, isDebt } from "./finance.js";
 
   let { view, onChange, onError } = $props();
@@ -35,15 +35,7 @@
   let moveTo = $state("");
   let moveSelect = $state();
 
-  async function run(call) {
-    try {
-      onChange(await call());
-      return true;
-    } catch (e) {
-      onError(errText(e));
-      return false;
-    }
-  }
+  const run = (work) => attempt(work, onChange, onError);
   async function rename(c, kind, input) {
     if (!(await run(() => api.saveCategory({ id: c.id, name: input.value, kind })))) input.value = c.name;
   }

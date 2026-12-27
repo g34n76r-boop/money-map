@@ -16,7 +16,6 @@
     "allow-unlock-vault",
     "allow-lock-vault",
     "allow-save-vault",
-    "allow-get-vault",
     "allow-upsert-account",
     "allow-delete-account",
     "allow-reorder-accounts",

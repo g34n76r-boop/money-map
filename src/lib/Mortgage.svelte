@@ -1,7 +1,7 @@
 <script>
   // Mortgage calculator. Details are saved as they are filled in, and the
   // figures work from what is saved.
-  import { api, errText, today } from "../api.js";
+  import { api, attempt, today } from "../api.js";
   import LoanDetails from "./LoanDetails.svelte";
   import { blankLoan, freeLoanAccounts, mortgagePlan, owed } from "./mortgage.js";
 
@@ -18,11 +18,7 @@
   async function save() {
     // Keep the latest figure with the link, in case the account goes.
     for (const x of list) if (x.account_id) ({ balance: x.balance, date: x.balance_date } = owed(data, x));
-    try {
-      onChange(await api.saveMortgages($state.snapshot(list)));
-    } catch (err) {
-      onError(errText(err));
-    }
+    await attempt(() => api.saveMortgages($state.snapshot(list)), onChange, onError);
   }
   function add() {
     const free = freeLoanAccounts(data);

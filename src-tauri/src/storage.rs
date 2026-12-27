@@ -88,6 +88,11 @@ pub fn decrypt(bytes: &[u8], passphrase: &SecretString) -> Result<Vault, Storage
             "This vault was made by a newer version of money map".into(),
         ));
     }
+    if vault.format_version < FORMAT_VERSION {
+        return Err(StorageError::Other(
+            "This file was made by the first prototype, which money map can no longer open".into(),
+        ));
+    }
     vault.upgrade();
     Ok(vault)
 }
@@ -104,8 +109,8 @@ pub fn seal(vault: &Vault, passphrase: &SecretString) -> Result<Vec<u8>, Storage
     Ok(cipher)
 }
 
-/// Encrypt and write the vault atomically. When `rotate` is true the file it
-/// replaces is kept as `<name>.bak1` and older copies shift up.
+/// Both steps of a save at once.
+#[cfg(test)]
 pub fn write_vault(
     path: &Path,
     vault: &Vault,
@@ -115,7 +120,8 @@ pub fn write_vault(
     write_file(path, &seal(vault, passphrase)?, rotate)
 }
 
-/// Write an already encrypted file atomically. The older copies are touched
+/// Write an already encrypted file atomically. When `rotate` is true the file
+/// it replaces is kept as `<name>.bak1` and older copies shift up. The older copies are touched
 /// only once the new file is in place, so a failed save never costs one.
 pub fn write_file(path: &Path, cipher: &[u8], rotate: bool) -> Result<(), StorageError> {
     let tmp = temp_path(path, "tmp");

@@ -30,7 +30,7 @@ file, a backup, or your disk, they cannot read it without the passphrase.
 - The UI is local files only, with a strict Content Security Policy:
   `default-src 'none'; script-src 'self'; style-src 'self'; connect-src ipc:`,
   no inline scripts or styles, no remote content, no `eval`.
-- The UI can call exactly the app's own commands (listed in `build.rs`,
+- The UI can call exactly the app's own commands (listed in `command_list.rs`,
   granted in `capabilities/default.json`) plus listening for the lock event.
   It has no file system, shell, HTTP or dialog permission. File dialogs are
   opened by the Rust side, and the UI never passes file paths to the backend.

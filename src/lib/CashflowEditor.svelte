@@ -1,6 +1,6 @@
 <script>
-  import { api, money, centsToInput, errText, today } from "../api.js";
-  import { activeAccounts, guessKind, KINDS } from "./finance.js";
+  import { api, attempt, money, centsToInput, today } from "../api.js";
+  import { activeAccounts, amountOf, guessKind, KINDS } from "./finance.js";
   import { planTotals } from "./sankey.js";
   import Sankey from "./Sankey.svelte";
   import Symbol from "./Symbol.svelte";
@@ -19,12 +19,7 @@
   let forms = $state({ income: blank(), spending: blank(), transfer: blank() });
 
   async function run(work, done) {
-    try {
-      onChange(await work());
-      done?.();
-    } catch (e) {
-      onError(errText(e));
-    }
+    if (await attempt(work, onChange, onError)) done?.();
   }
 
   function addAccount(e) {
@@ -42,7 +37,7 @@
     const f = forms[kind];
     const flow = { ...f, kind, account_id: f.account_id || accounts[0]?.id, to_account_id: kind === "transfer" ? f.to_account_id : null };
     // Keep the account chosen: the next row usually uses the same one.
-    run(() => api.upsertFlow(flow), () => (forms[kind] = { ...blank(), account_id: flow.account_id }));
+    run(() => api.upsertFlow({ ...flow, amount: amountOf(f.amount) }), () => (forms[kind] = { ...blank(), account_id: flow.account_id }));
   }
 
   function edit(f) {

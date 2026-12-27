@@ -1,16 +1,10 @@
 <script>
   // Turns the calculator tabs on and off.
-  import { api, errText } from "../api.js";
+  import { api, attempt } from "../api.js";
 
   let { view, onChange, onError } = $props();
 
-  async function setTab(key, on) {
-    try {
-      onChange(await api.updateSettings({ ...view.data.settings, [key]: on }));
-    } catch (e) {
-      onError(errText(e));
-    }
-  }
+  const setTab = (key, on) => attempt(() => api.updateSettings({ ...view.data.settings, [key]: on }), onChange, onError);
 </script>
 
 <h3>Calculator tabs</h3>
