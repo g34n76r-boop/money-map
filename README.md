@@ -96,6 +96,16 @@ recovery key and an optional key file / YubiKey second factor are planned.
 
 See [SECURITY.md](SECURITY.md) for the security design and its limits.
 
+## Install
+
+Installers are on the [releases page](https://github.com/g34n76r-boop/money-map/releases)
+once a version is published. [docs/INSTALL.md](docs/INSTALL.md) says which file to
+pick and how to get past the first-time warnings on Windows and Mac.
+
+To make a new version, raise `version` in `src-tauri/tauri.conf.json` and merge it
+to main. GitHub builds the installers and puts them in a draft release, which you
+publish when you are happy with it.
+
 ## Build and run
 
 Requirements: Rust (stable), Node.js 20+, and the
