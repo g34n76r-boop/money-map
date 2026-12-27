@@ -1,17 +1,70 @@
-# money-map
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="public/banner-dark.svg">
+    <img src="public/banner-light.svg" alt="money map">
+  </picture>
+</h1>
 
 An offline personal finance tracker for Linux, Windows and macOS. Everything
 you enter is kept in **one encrypted file** that you can back up, archive and
 restore by copying it. Nothing is ever sent over the network.
 
-![Transactions view](docs/transactions.png)
+![Dashboard](docs/dashboard.png)
 
-## What it does (prototype)
+## What it does
 
-- Accounts (checking, savings, credit, cash, …) with opening balances and net worth per currency
-- Transactions entered by hand, with payee, memo, category and in/out amount
-- Categories (income and expense), monthly in/out/net summary and spending by category
-- Filter by account and month, search payee and memo
+**Getting Started** sets the app up in three steps:
+
+1. **Cashflow.** List accounts, income and spending, and a Sankey diagram builds
+   as you type. Choose which accounts to track and how often to enter data
+   (monthly is recommended).
+2. **Accounts.** Give each account a type (cash, savings, equities, metals,
+   crypto, ...) and choose what to record: a balance, or money invested and value.
+3. **Schedule.** Add the dates money arrives in and leaves the main accounts,
+   including monthly and annual subscriptions.
+
+**To add older figures**, open Data entry and choose Fill in past months: a table
+for each account with a row a month. Money invested is given as a total or as the
+amount since the entry before, and adding older entries never counts it twice.
+
+**Once set up**, the app has four tabs:
+
+- **Dashboard**: what you own by type over time, as stacked areas or columns,
+  plus net worth, the return on each investment, and non-essential spending by
+  category (pie) and by month against your target (line)
+- **Cashflow**: the Sankey diagram of your monthly plan
+- **Schedule**: one month of payments by day, and what subscriptions cost a year
+- **Spending**: record non-essential purchases one at a time, with a date and a
+  category, and set a monthly target. This is separate from the cashflow plan
+  and does not change account balances.
+
+Three more tabs are off to begin with. Getting Started offers them if your
+cashflow mentions a pension, a mortgage or another loan, and Settings can turn
+them on or off:
+
+- **Pension**: enter your pots, contributions, funds, charges and what the funds
+  hold, and see what they could pay with the State Pension (all, part or none of it), after tax and in
+  today's money. The UK rules are for 2026/27 and live in `src/lib/uk.js`; the
+  app is offline, so they need updating there each tax year
+- **Mortgage**: enter your loan and see the payments now and after the rate
+  changes, the interest left, and what overpaying would save
+
+- **Loans**: the same for all your other loans, such as car finance (including a
+  balloon payment) and personal loans, with their totals
+
+All are estimates, not financial advice. A pot or loan can take its value from
+the latest entry of one of your accounts.
+
+**Data entry** covers one account at a time, with account tabs along the bottom.
+The button in the top right says how long until the next entry and turns amber
+when one is overdue. For investments you enter money invested (this month, or
+the total so far), anything withdrawn, and the value now:
+
+    return = value now + withdrawn - invested
+    %      = return / invested
+
+Also:
+
 - Auto-save a few seconds after each change, `Ctrl+S` to save now, `Ctrl+L` to lock
 - Auto-lock after a configurable idle time (default 5 minutes)
 - Encrypted backups to any location; the last three versions are also kept beside the file
@@ -31,7 +84,12 @@ No bank imports, by design.
 - The first save of each session copies the previous file to `<name>.bak1`
   (older ones move to `.bak2` and `.bak3`).
 - **Backup** = the Backup… button (or copy the file yourself).
-  **Restore** = "Open a vault…" and choose the copy.
+  **Restore** = "Load from file" on the title page, and choose the copy.
+
+Files made by the first prototype (format 1) still open. Their transactions are
+kept in the file, but no screen shows them any more; balances carry over until
+the first data entry. Once saved, the file is format 2, which the first
+prototype refuses to open.
 
 There is no way to recover the data without the passphrase. A printable
 recovery key and an optional key file / YubiKey second factor are planned.
@@ -53,7 +111,8 @@ npm run tauri build     # make installers in src-tauri/target/release/bundle
 Tests:
 
 ```sh
-cd src-tauri && cargo test
+npm test                     # sums, dates and the Sankey layout
+cd src-tauri && cargo test   # data rules, encryption and saving
 ```
 
 ## Layout
@@ -66,3 +125,24 @@ cd src-tauri && cargo test
 | `src-tauri/src/lib.rs` | App setup, session state, auto-lock, save on close |
 | `src-tauri/capabilities/default.json` | What the UI is allowed to do |
 | `src/` | Svelte 5 UI |
+| `src/lib/finance.js`, `src/lib/sankey.js` | Returns, check-in dates, chart data and layout |
+| `tools/make-topo.mjs` | Draws the contour background (`npm run topo`) |
+
+## Look
+
+The logo and banner each have a light and a dark version in `public/`, and the
+app shows the one that matches its mode. It follows the computer's light or dark
+setting until you use the switch on the title page or in the top bar, or choose
+one in Settings. The app icon is one design for both:
+`npx tauri icon docs/app-icon.svg` rebuilds it.
+
+Investment and spending categories can be renamed, added and removed in Settings;
+removing one that is in use moves its accounts or expenses to another.
+
+Every chart colour can be changed there too. `src/lib/colours.js` lists them, and
+the choices are kept in the encrypted file.
+
+The style is inspired by printed walking maps. The symbols are original, and the
+background is an invented landscape drawn by a script, so no Ordnance Survey
+artwork or map data is used. The typeface is Cabin (SIL Open Font
+License, in `public/cabin-license.txt`), bundled so the app stays offline.

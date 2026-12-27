@@ -1,6 +1,6 @@
 # Security design
 
-money-map protects your financial data **at rest**: if someone gets the vault
+Money map protects your financial data **at rest**: if someone gets the vault
 file, a backup, or your disk, they cannot read it without the passphrase.
 
 ## What is in place
@@ -23,7 +23,8 @@ file, a backup, or your disk, they cannot read it without the passphrase.
   would leave unwiped copies.
 - Files are created readable only by you (mode 0600 on Linux/macOS).
 - The only plaintext the app writes is the *location* of the last vault
-  (`recent.json` in the app config folder), so it can offer it at start-up.
+  (`recent.json` in the app config folder), so it can offer it at start-up, and
+  your choice of light or dark mode (in the web view's local storage).
 
 **Small attack surface**
 - The UI is local files only, with a strict Content Security Policy:
