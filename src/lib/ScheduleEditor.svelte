@@ -1,6 +1,6 @@
 <script>
-  import { api, money, centsToInput, errText, today } from "../api.js";
-  import { activeAccounts, subscriptionCost, MONTHS } from "./finance.js";
+  import { api, attempt, money, centsToInput, today } from "../api.js";
+  import { activeAccounts, amountOf, subscriptionCost, MONTHS } from "./finance.js";
   import MonthChart from "./MonthChart.svelte";
   import Symbol from "./Symbol.svelte";
 
@@ -49,32 +49,20 @@
 
   async function submit(e) {
     e.preventDefault();
-    const amount = form.amount.trim().replace(/^[+-]/, "");
-    try {
-      onChange(
-        await api.upsertScheduleItem({
-          id: form.id,
-          name: form.name,
-          account_id: account.id,
-          amount: form.direction === "out" ? `-${amount}` : amount,
-          frequency: form.frequency,
-          day: Number(form.day),
-          month: form.frequency === "annual" ? Number(form.month) : 0,
-          subscription: form.direction === "out" && form.subscription,
-        }),
-      );
-      form = { ...blank(), subscription: form.subscription, frequency: form.frequency };
-    } catch (err) {
-      onError(errText(err));
-    }
+    const item = () => ({
+      id: form.id,
+      name: form.name,
+      account_id: account.id,
+      amount: Math.abs(amountOf(form.amount)) * (form.direction === "out" ? -1 : 1),
+      frequency: form.frequency,
+      day: Number(form.day),
+      month: form.frequency === "annual" ? Number(form.month) : 0,
+      subscription: form.direction === "out" && form.subscription,
+    });
+    if (await attempt(() => api.upsertScheduleItem(item()), onChange, onError)) form = { ...blank(), subscription: form.subscription, frequency: form.frequency };
   }
   async function remove(i) {
-    try {
-      onChange(await api.deleteScheduleItem(i.id));
-      if (form.id === i.id) form = blank();
-    } catch (err) {
-      onError(errText(err));
-    }
+    if ((await attempt(() => api.deleteScheduleItem(i.id), onChange, onError)) && form.id === i.id) form = blank();
   }
   const ordinal = (n) => `${n}${n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th"}`;
 </script>

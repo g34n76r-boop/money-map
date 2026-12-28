@@ -5,7 +5,7 @@ import { forecast, holdings, paidIn, potValue, withdrawalFor } from "../src/lib/
 import { addMonths, canTakePension, incomeTax, monthsBetween, statePensionDate } from "../src/lib/uk.js";
 
 const near = (a, b, by = 1) => assert.ok(Math.abs(a - b) <= by, `${a} is not within ${by} of ${b}`);
-const data = { accounts: [], entries: [], transactions: [], categories: [] };
+const data = { accounts: [], entries: [], categories: [] };
 
 test("income tax for 2026/27", () => {
   assert.equal(incomeTax(12570_00), 0);
@@ -107,7 +107,7 @@ test("what the pots hold, and warnings", () => {
   assert.deepEqual(forecast(data, p, now).warnings, ["allowance", "relief", "share:Old"]);
   assert.deepEqual(forecast(data, pension({ retire_age: 56 }), now).warnings, ["early"]);
   assert.equal(forecast(data, pension({ born: "" }), now), null);
-  const linked = { ...data, accounts: [{ id: "a", opening_balance: 0 }], entries: [{ account_id: "a", date: "2026-01-01", value: 5000_00 }] };
+  const linked = { ...data, accounts: [{ id: "a" }], entries: [{ account_id: "a", date: "2026-01-01", value: 5000_00 }] };
   assert.equal(holdings(linked, pension({ pots: [pot({ account_id: "a", value: 1 })] })).total, 5000_00);
 });
 
@@ -213,7 +213,7 @@ test("a new loan links to an account nothing else uses", () => {
 
 test("a linked pot that has been emptied counts as nothing", () => {
   const pot = { account_id: "p", value: 50000_00 };
-  const linked = (entries) => ({ ...data, accounts: [{ id: "p", opening_balance: 0 }], entries });
+  const linked = (entries) => ({ ...data, accounts: [{ id: "p" }], entries });
   assert.equal(potValue(linked([]), pot), 50000_00);
   assert.equal(potValue(linked([{ account_id: "p", date: "2026-12-01", value: 0 }]), pot), 0);
 });

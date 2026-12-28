@@ -1,7 +1,7 @@
 <script>
   // A table of months for one account, to type in a year of figures at once.
   import { api, money, centsToInput, errText, niceDate, plural, today, tone } from "../api.js";
-  import { entriesFor, isDebt, MONTHS, parseAmount, pastRows, returns, settle } from "./finance.js";
+  import { entriesFor, isDebt, monthLabel, parseAmount, pastRows, returns, settle } from "./finance.js";
 
   // `sheet` is what has been typed for this account and not saved. The parent
   // keeps it, so that changing tabs is safe.
@@ -105,13 +105,7 @@
     busy = true;
     try {
       const n = changed.length;
-      const list = changed.filter((r) => r.next).map(({ next }) => ({
-        ...next,
-        value: centsToInput(next.value),
-        paid_in: centsToInput(next.paid_in),
-        withdrawn: centsToInput(next.withdrawn),
-        invested_total: next.invested_total === null ? null : centsToInput(next.invested_total),
-      }));
+      const list = changed.filter((r) => r.next).map((r) => r.next);
       const v = await api.saveEntries(list, changed.filter((r) => r.remove).map((r) => r.entry.id));
       update({ cells: {} });
       onChange(v);
@@ -123,12 +117,11 @@
     }
   }
 
-  const name = (month) => `${MONTHS[+month.slice(5) - 1]} ${month.slice(0, 4)}`;
   const signed = (v) => `${v > 0 ? "+" : ""}${money(v, cur)}`;
 </script>
 
 {#snippet cell(r, key, label, placeholder = "")}
-  <td><input class="amount" data-col={key} aria-label="{label}, {name(r.month)}" inputmode="decimal" autocomplete="off" {placeholder} value={r.cell[key]} oninput={(e) => type(r, key, e.currentTarget.value)} /></td>
+  <td><input class="amount" data-col={key} aria-label="{label}, {monthLabel(r.month)}" inputmode="decimal" autocomplete="off" {placeholder} value={r.cell[key]} oninput={(e) => type(r, key, e.currentTarget.value)} /></td>
 {/snippet}
 
 <form class="card past" onsubmit={save} onkeydown={down}>
@@ -162,7 +155,7 @@
       <tbody>
         {#each rows as r (r.month)}
           <tr class:editing={r.next || r.remove || r.problem}>
-            <td class="nowrap">{name(r.month)}<small class="muted">{niceDate(r.date)}</small></td>
+            <td class="nowrap">{monthLabel(r.month)}<small class="muted">{niceDate(r.date)}</small></td>
             {#if invests}
               {@render cell(r, "invested", "Money invested", mode === "total" && after.some((x) => x.date < r.date) ? "no change" : "0.00")}
               {@render cell(r, "withdrawn", "Money withdrawn", "0.00")}

@@ -12,7 +12,6 @@ export const api = {
   unlock: (passphrase) => invoke("unlock_vault", { passphrase }),
   lock: () => invoke("lock_vault"),
   save: () => invoke("save_vault"),
-  get: () => invoke("get_vault"),
   upsertAccount: (account) => invoke("upsert_account", { account }),
   deleteAccount: (id) => invoke("delete_account", { id }),
   reorderAccounts: (ids) => invoke("reorder_accounts", { ids }),
@@ -36,6 +35,18 @@ export const api = {
   onLocked: (fn) => listen("vault-locked", fn),
   onSaveFailed: (fn) => listen("save-failed", (e) => fn(e.payload)),
 };
+
+/** Make a change and pass on the new view, or say why it was refused. Gives
+ *  whether it worked. */
+export async function attempt(work, onChange, onError) {
+  try {
+    onChange(await work());
+    return true;
+  } catch (e) {
+    onError(errText(e));
+    return false;
+  }
+}
 
 export function money(cents, currency = "GBP") {
   try {

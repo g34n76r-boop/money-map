@@ -1,5 +1,5 @@
 <script>
-  import { api, errText, today } from "../api.js";
+  import { api, attempt, today } from "../api.js";
   import { trackedAccounts } from "./finance.js";
   import AccountTypes from "./AccountTypes.svelte";
   import CashflowEditor from "./CashflowEditor.svelte";
@@ -19,12 +19,7 @@
     window.scrollTo(0, 0);
   }
   async function finish() {
-    try {
-      onChange(await api.updateSettings({ ...view.data.settings, setup_completed_on: today() }));
-      onDone();
-    } catch (e) {
-      onError(errText(e));
-    }
+    if (await attempt(() => api.updateSettings({ ...view.data.settings, setup_completed_on: today() }), onChange, onError)) onDone();
   }
 </script>
 

@@ -1,7 +1,7 @@
 <script>
   // Offers the calculators in Getting Started when the plan mentions a pension,
   // a mortgage or another loan.
-  import { api, errText } from "../api.js";
+  import { api, attempt } from "../api.js";
   import { tabOffers } from "./finance.js";
   import Symbol from "./Symbol.svelte";
 
@@ -14,13 +14,7 @@
   };
   const offers = $derived(tabOffers(view.data).filter((t) => !declined.includes(t)));
 
-  async function turnOn(tab) {
-    try {
-      onChange(await api.updateSettings({ ...view.data.settings, [`${tab}_tab`]: true }));
-    } catch (e) {
-      onError(errText(e));
-    }
-  }
+  const turnOn = (tab) => attempt(() => api.updateSettings({ ...view.data.settings, [`${tab}_tab`]: true }), onChange, onError);
 </script>
 
 {#each offers as tab (tab)}

@@ -3,6 +3,8 @@
   // running total as a line, like the height profile of a walk.
   import { money, moneyShort } from "../api.js";
   import { daysInMonth, monthPlan, tickStep } from "./finance.js";
+  import Tip from "./Tip.svelte";
+  import YAxis from "./YAxis.svelte";
 
   let { items, year, month, currency } = $props();
 
@@ -49,10 +51,7 @@
     <p class="empty">Nothing is scheduled this month.</p>
   {:else if width}
     <svg {width} height={H} role="img" aria-label="Payments by day of the month, also listed below" onpointermove={move} onpointerleave={() => (hover = null)}>
-      {#each ticks as t}
-        <line class={t === 0 ? "axis" : "grid"} x1={L} x2={width - R} y1={y(t)} y2={y(t)} />
-        <text class="tick" x={L - 8} y={y(t) + 4} text-anchor="end">{moneyShort(t, currency)}</text>
-      {/each}
+      <YAxis {ticks} {y} left={L} right={width - R} format={(t) => moneyShort(t, currency)} />
       {#each [1, 5, 10, 15, 20, 25, last] as d}<text class="tick" x={x(d)} y={H - 8} text-anchor="middle">{d}</text>{/each}
       <path class="profile-fill" d="{line}V{y(0)}Z" />
       {#each days as d, i}
@@ -64,11 +63,11 @@
     </svg>
     {#if hover}
       {@const d = days[hover - 1]}
-      <div class="tip" class:flip={x(hover) > width / 2} style:left="{x(hover)}px">
+      <Tip x={x(hover)} {width}>
         <strong>Day {hover}</strong>
         {#each d.names as i (i.id)}<span>{i.name} <b class:neg={i.amount < 0}>{money(i.amount, currency)}</b></span>{/each}
         <span class="muted">Running total <b class:neg={d.balance < 0}>{money(d.balance, currency)}</b></span>
-      </div>
+      </Tip>
     {/if}
     <ul class="legend">
       <li><i class="key bar-in"></i>Arrives</li>

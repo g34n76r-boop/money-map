@@ -1,5 +1,5 @@
 <script>
-  import { api, errText } from "../api.js";
+  import { api, attempt } from "../api.js";
   import { chartColours, withColour } from "./colours.js";
   import { theme } from "./theme.svelte.js";
 
@@ -15,13 +15,7 @@
     return (base) => css.getPropertyValue(base).trim();
   });
 
-  async function save(chart_colours) {
-    try {
-      onChange(await api.updateSettings({ ...settings, chart_colours }));
-    } catch (e) {
-      onError(errText(e));
-    }
-  }
+  const save = (chart_colours) => attempt(() => api.updateSettings({ ...settings, chart_colours }), onChange, onError);
   const pick = (key, colour) => save(withColour(settings.chart_colours, key, colour));
 </script>
 

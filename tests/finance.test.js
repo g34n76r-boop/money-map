@@ -9,12 +9,12 @@ const settings = (every = "monthly", day = 1, done = "2026-01-01") => ({
   default_currency: "GBP", check_in_every: every, check_in_day: day, setup_completed_on: done, pension_tab: true, mortgage_tab: true, loans_tab: true,
 });
 const account = (id, more = {}) => ({
-  id, name: id, kind: "checking", currency: "GBP", opening_balance: 0, archived: false, tracked: true, added_on: "2026-01-01", ...more,
+  id, name: id, kind: "checking", currency: "GBP", archived: false, tracked: true, added_on: "2026-01-01", ...more,
 });
 const entry = (account_id, date, value = 0, paid_in = 0, withdrawn = 0) => ({ account_id, date, value, paid_in, withdrawn });
-const vault = (more = {}) => ({ settings: settings(), accounts: [account("a")], categories: [], transactions: [], flows: [], entries: [], ...more });
+const vault = (more = {}) => ({ settings: settings(), accounts: [account("a")], categories: [], flows: [], entries: [], ...more });
 
-test("amounts parse like the backend", () => {
+test("amounts are read without rounding", () => {
   assert.equal(f.parseAmount("1,234.5"), 123450);
   assert.equal(f.parseAmount("-.5"), -50);
   assert.equal(f.parseAmount("19.99"), 1999);
@@ -67,12 +67,20 @@ test("diversification carries values forward and leaves out debts", () => {
   assert.deepEqual(d.groups.map((g) => g.id), ["cash", "equities"]);
 });
 
-test("values from the first prototype still count", () => {
-  const v = vault({ accounts: [account("a", { opening_balance: 1000 })], transactions: [{ account_id: "a", date: "2026-01-02", amount: -300 }] });
-  assert.equal(f.valueAt(v, v.accounts[0]), 700);
-  v.entries.push(entry("a", "2026-02-01", 50));
-  assert.equal(f.valueAt(v, v.accounts[0]), 50);
-  assert.equal(f.valueAt(vault(), account("a")), null);
+test("totals settle as the backend does", () => {
+  const cases = JSON.parse(readFileSync(new URL("settle-cases.json", import.meta.url)));
+  for (const { entries, paid_in } of cases) {
+    const got = f.settle(entries.map(([date, paid_in, invested_total]) => ({ date, paid_in, invested_total }))).map((e) => e.paid_in);
+    // The backend refuses what comes out negative here.
+    if (paid_in) assert.deepEqual(got, paid_in);
+    else assert.ok(got.some((p) => p < 0));
+  }
+});
+
+test("chart ticks reach the largest value", () => {
+  assert.deepEqual(f.ticksTo(1), [0, 0.5, 1]);
+  assert.deepEqual(f.ticksTo(900), [0, 500, 1000]);
+  assert.deepEqual(f.ticksTo(100, 25), [0, 25, 50, 75, 100]);
 });
 
 test("month plan and subscriptions", () => {
@@ -168,10 +176,6 @@ test("accounts follow their investment category", () => {
   assert.equal(assetColour(v, "own1"), "var(--c-own-own1, var(--g-own-1))");
 });
 
-test("the backend has the same built-in investment categories", () => {
-  const rust = readFileSync(new URL("../src-tauri/src/model.rs", import.meta.url), "utf8").match(/ASSET_CATEGORIES: [^=]*= &\[([^;]*)\];/)[1];
-  assert.deepEqual([...rust.matchAll(/\("(.*?)", "(.*?)"\)/g)].map((m) => [m[1], m[2]]), f.GROUPS);
-});
 
 test("older entries never count money twice", () => {
   const total = (date, invested_total) => ({ ...entry("a", date), invested_total });

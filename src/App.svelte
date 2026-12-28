@@ -81,10 +81,11 @@
     if (!view?.dirty) return;
     saving = true;
     try {
-      await api.save();
-      view = await api.get();
+      // Changes made while it was saving are still to be saved.
+      const { saved_at, dirty } = await api.save();
+      if (view) view = { ...view, dirty, data: { ...view.data, saved_at } };
     } catch (e) {
-      error = `Save failed: ${errText(e)}`;
+      if (view) error = `Save failed: ${errText(e)}`;
     } finally {
       saving = false;
     }
@@ -110,7 +111,6 @@
     try {
       const dest = await api.backup();
       if (dest) notice = `Encrypted backup saved to ${dest}`;
-      view = await api.get();
     } catch (e) {
       error = errText(e);
     }

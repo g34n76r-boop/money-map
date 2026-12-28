@@ -1,5 +1,5 @@
 <script>
-  import { api, when, errText } from "../api.js";
+  import { api, attempt, when, errText } from "../api.js";
   import AccountTypes from "./AccountTypes.svelte";
   import CalculatorTabs from "./CalculatorTabs.svelte";
   import Categories from "./Categories.svelte";
@@ -23,12 +23,8 @@
 
   async function saveSettings(e) {
     e.preventDefault();
-    try {
-      onChange(await api.updateSettings({ ...view.data.settings, auto_lock_minutes: Number(minutes), default_currency: currency }));
-      onNotice("Settings updated.");
-    } catch (err) {
-      onError(errText(err));
-    }
+    const settings = { ...view.data.settings, auto_lock_minutes: Number(minutes), default_currency: currency };
+    if (await attempt(() => api.updateSettings(settings), onChange, onError)) onNotice("Settings updated.");
   }
 
   let t;

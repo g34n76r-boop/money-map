@@ -2,7 +2,9 @@
   // Balances over time, one line for each case. Points are { x, y }, with x in
   // years or ages and y in pence.
   import { money, moneyShort } from "../api.js";
-  import { tickStep } from "./finance.js";
+  import { ticksTo } from "./finance.js";
+  import Tip from "./Tip.svelte";
+  import YAxis from "./YAxis.svelte";
 
   /** series: [{ id, name, points }], the main one first. marks: [{ x, text }] */
   let { series, marks = [], label, heading } = $props();
@@ -15,8 +17,8 @@
   const from = $derived(Math.min(...all.map((p) => p.x)));
   const to = $derived(Math.max(...all.map((p) => p.x)));
   const max = $derived(Math.max(100, ...all.map((p) => p.y)));
-  const step = $derived(tickStep(max));
-  const top = $derived(Math.ceil(max / step) * step);
+  const levels = $derived(ticksTo(max));
+  const top = $derived(levels.at(-1));
   const x = $derived((v) => L + ((v - from) / (to - from || 1)) * (width - L - R));
   const y = $derived((v) => T + (1 - v / top) * (H - T - B));
   const every = $derived([1, 2, 5, 10, 20].find((n) => ((width - L - R) / (to - from || 1)) * n >= 46) ?? 50);
@@ -35,10 +37,7 @@
 <div class="chart" bind:clientWidth={width}>
   {#if width}
     <svg {width} height={H} role="img" aria-label={label} onpointermove={move} onpointerleave={() => (hover = null)}>
-      {#each Array.from({ length: Math.round(top / step) + 1 }, (_, i) => i * step) as t}
-        <line class={t ? "grid" : "axis"} x1={L} x2={width - R} y1={y(t)} y2={y(t)} />
-        <text class="tick" x={L - 8} y={y(t) + 4} text-anchor="end">{moneyShort(t)}</text>
-      {/each}
+      <YAxis ticks={levels} {y} left={L} right={width - R} format={(t) => moneyShort(t)} />
       {#each ticks as t}<text class="tick" x={x(t)} y={H - 9} text-anchor="middle">{t}</text>{/each}
       {#each marks.filter((m) => m.x > from && m.x < to) as m, i}
         <line class="milestone" x1={x(m.x)} x2={x(m.x)} y1={T - 8} y2={H - B} />
@@ -53,10 +52,10 @@
       {/if}
     </svg>
     {#if hover !== null}
-      <div class="tip" class:flip={x(hover) > width / 2} style:left="{x(hover)}px">
+      <Tip x={x(hover)} {width}>
         <strong>{heading(hover)}</strong>
         {#each series as s (s.id)}<span><i class="key series-line {s.id}"></i>{s.name} <b>{money(Math.round(at(s, hover)))}</b></span>{/each}
-      </div>
+      </Tip>
     {/if}
     {#if series.length > 1}
       <ul class="legend">{#each series as s (s.id)}<li><i class="key series-line {s.id}"></i>{s.name}</li>{/each}</ul>

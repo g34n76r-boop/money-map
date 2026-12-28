@@ -1,7 +1,7 @@
 <script>
   // Pension calculator. Details are saved as they are filled in, and the
   // forecast works from what is saved.
-  import { api, errText, money, niceDate, plural, today } from "../api.js";
+  import { api, attempt, money, niceDate, plural, today } from "../api.js";
   import { activeAccounts, valueAt } from "./finance.js";
   import Figure from "./Figure.svelte";
   import Lines from "./Lines.svelte";
@@ -33,11 +33,7 @@
   async function save() {
     // Keep the latest figure with the link, in case the account goes.
     for (const p of form.pots) if (p.account_id) p.value = potValue(data, p);
-    try {
-      onChange(await api.savePension($state.snapshot(form)));
-    } catch (err) {
-      onError(errText(err));
-    }
+    await attempt(() => api.savePension($state.snapshot(form)), onChange, onError);
   }
   const blankFund = (share = 0) => ({ name: "Fund", share, charge: 50, growth: 500, shares: 0, bonds: 0, property: 0, cash: 0 });
   function addPot() {

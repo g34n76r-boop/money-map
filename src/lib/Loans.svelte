@@ -1,7 +1,7 @@
 <script>
   // The calculator for every loan that isn't a mortgage: a summary of them all,
   // then the figures and details of the one picked.
-  import { api, errText, money, today } from "../api.js";
+  import { api, attempt, money, today } from "../api.js";
   import LoanDetails from "./LoanDetails.svelte";
   import { freeLoanAccounts, loanPlan, newLoan, owed } from "./mortgage.js";
 
@@ -21,11 +21,7 @@
   async function save() {
     // Keep the latest figure with the link, in case the account goes.
     for (const { details: m } of list) if (m.account_id) ({ balance: m.balance, date: m.balance_date } = owed(data, m));
-    try {
-      onChange(await api.saveLoans($state.snapshot(list)));
-    } catch (err) {
-      onError(errText(err));
-    }
+    await attempt(() => api.saveLoans($state.snapshot(list)), onChange, onError);
   }
   function add(account) {
     list.push(newLoan(now, "Loan", account));
