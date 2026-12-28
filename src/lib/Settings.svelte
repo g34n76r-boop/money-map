@@ -3,7 +3,6 @@
   import AccountTypes from "./AccountTypes.svelte";
   import CalculatorTabs from "./CalculatorTabs.svelte";
   import Categories from "./Categories.svelte";
-  import ChartColours from "./ChartColours.svelte";
   import CheckInPlan from "./CheckInPlan.svelte";
   import Strength from "./Strength.svelte";
   import { theme, setTheme } from "./theme.svelte.js";
@@ -69,8 +68,8 @@
       <option value="dark">Dark</option>
     </select>
   </label>
+  <p class="muted appearance-note">To change a chart's colours, click the coloured boxes in its key.</p>
 </section>
-<section class="card"><ChartColours {view} {onChange} {onError} /></section>
 <section class="settings">
   <form class="card" onsubmit={saveSettings}>
     <h3>Preferences</h3>

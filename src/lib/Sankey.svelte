@@ -1,6 +1,8 @@
 <script>
   import { money } from "../api.js";
   import { layout } from "./sankey.js";
+  import Key from "./Key.svelte";
+  import ResetKey from "./ResetKey.svelte";
 
   let { data, minHeight = 320 } = $props();
 
@@ -40,9 +42,11 @@
       {/each}
     </svg>
     <ul class="legend">
-      <li><i class="key income"></i>Money in</li>
-      <li><i class="key account"></i>Account (⚑ tracked)</li>
-      <li><i class="key spending"></i>Spending</li>
+      <li><Key id="flow-in">Money in</Key></li>
+      <li><Key id="flow-account">Account (⚑ tracked)</Key></li>
+      {#if plan.nodes.some((n) => n.account && !n.account.tracked)}<li><Key id="flow-untracked">Account, not tracked</Key></li>{/if}
+      <li><Key id="flow-out">Spending</Key></li>
+      <ResetKey ids={["flow-in", "flow-account", "flow-untracked", "flow-out"]} />
     </ul>
   {/if}
 </div>

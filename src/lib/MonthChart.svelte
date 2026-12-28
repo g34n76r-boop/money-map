@@ -3,6 +3,8 @@
   // running total as a line, like the height profile of a walk.
   import { money, moneyShort } from "../api.js";
   import { daysInMonth, monthPlan, tickStep } from "./finance.js";
+  import Key from "./Key.svelte";
+  import ResetKey from "./ResetKey.svelte";
   import Tip from "./Tip.svelte";
   import YAxis from "./YAxis.svelte";
 
@@ -70,9 +72,10 @@
       </Tip>
     {/if}
     <ul class="legend">
-      <li><i class="key bar-in"></i>Arrives</li>
-      <li><i class="key bar-out"></i>Leaves</li>
-      <li><i class="key line"></i>Running total of the month's payments</li>
+      <li><Key id="month-in">Arrives</Key></li>
+      <li><Key id="month-out">Leaves</Key></li>
+      <li><Key id="month-total">Running total of the month's payments</Key></li>
+      <ResetKey ids={["month-in", "month-out", "month-total"]} />
     </ul>
   {/if}
 </div>
