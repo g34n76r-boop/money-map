@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { assetColour, chartColours, withColour } from "../src/lib/colours.js";
 import * as f from "../src/lib/finance.js";
-import { layout, planTotals } from "../src/lib/sankey.js";
+import { labelSpot, layout, placeOf, planTotals, PLAIN_BOX, PLAIN_CHART, withBox } from "../src/lib/sankey.js";
+import { guides, snap, step } from "../src/lib/snap.js";
 
 const settings = (every = "monthly", day = 1, done = "2026-01-01") => ({
   default_currency: "GBP", check_in_every: every, check_in_day: day, setup_completed_on: done, pension_tab: true, mortgage_tab: true, loans_tab: true,
@@ -206,4 +207,47 @@ test("a pension or mortgage in the plan offers its tab", () => {
   assert.deepEqual(plan([["Current", "checking"], ["Van", "loan"]]), ["loans"]);
   assert.deepEqual(plan([["Current", "checking"]], ["Car finance", "Mortgage"]), ["mortgage", "loans"]);
   assert.deepEqual(plan([["Gossipp", "other"]]), []);
+});
+
+test("moved boxes stay where they were put, and line up", () => {
+  const v = vault({
+    accounts: [account("a"), account("b")],
+    categories: [{ id: "pay", name: "Pay", kind: "income" }, { id: "rent", name: "Rent", kind: "expense" }, { id: "food", name: "Food", kind: "expense" }],
+    flows: [
+      { id: "1", kind: "income", account_id: "a", category_id: "pay", amount: 1000 },
+      { id: "2", kind: "spending", account_id: "a", category_id: "rent", amount: 500 },
+      { id: "3", kind: "transfer", account_id: "a", to_account_id: "b", amount: 300 },
+      { id: "4", kind: "spending", account_id: "b", category_id: "food", amount: 200 },
+    ],
+  });
+  const find = (l, id) => l.nodes.find((n) => n.id === id);
+  const draw = (chart, width = 800) => layout({ ...v, cashflow_chart: chart }, width);
+  // The chart that comes with every file changes nothing.
+  assert.deepEqual(draw(PLAIN_CHART).links.map((l) => l.path), layout(v, 800).links.map((l) => l.path));
+
+  const start = draw(PLAIN_CHART);
+  const rent = find(start, "rent");
+  const chart = withBox(PLAIN_CHART, "rent", { at: placeOf(rent, start.area, 400, 100) });
+  const after = draw(chart);
+  assert.ok(Math.abs(find(after, "rent").x - 400) < 0.1 && Math.abs(find(after, "rent").y - 100) < 0.1);
+  assert.equal(find(after, "food").y, find(start, "food").y);
+  assert.ok(after.links.find((l) => l.id === "2").path.includes(` ${find(after, "rent").x} `));
+
+  // Dragged off the edge it stops there, at any size.
+  assert.deepEqual(placeOf(rent, start.area, -500, 9999), [0, 10000]);
+  const corner = draw(withBox(PLAIN_CHART, "rent", { at: [10000, 10000] }), 500);
+  const n = find(corner, "rent");
+  assert.ok(n.x + corner.nodeWidth <= corner.area.right + 0.01 && n.y + n.h <= corner.area.bottom + 0.01);
+
+  const food = find(start, "food");
+  assert.equal(snap(rent, start, food.x + 4, 60).x, food.x);
+  assert.equal(snap(rent, start, food.x + 40, 60).x, food.x + 40);
+  assert.equal(step({ ...rent, x: food.x - 10 }, start, "x", 20), food.x);
+  assert.equal(guides(rent, start)[0].dots.length, 2);
+
+  assert.equal(find(draw({ ...PLAIN_CHART, ends: "near" }), "rent").col, 2);
+  // Labels stay on the page, and a box put back to normal is forgotten.
+  const label = labelSpot(rent, start, { size: 14, lines: 2, width: 80, dx: 999, dy: -999 });
+  assert.ok(label.box.x + label.box.width <= 802 && label.box.y >= 0);
+  assert.deepEqual(withBox(chart, "rent", PLAIN_BOX).boxes, []);
 });

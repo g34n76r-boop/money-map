@@ -21,6 +21,7 @@
     "allow-reorder-accounts",
     "allow-upsert-flow",
     "allow-delete-flow",
+    "allow-save-cashflow-chart",
     "allow-upsert-schedule-item",
     "allow-delete-schedule-item",
     "allow-save-entries",

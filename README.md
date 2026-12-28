@@ -32,7 +32,9 @@ amount since the entry before, and adding older entries never counts it twice.
 - **Dashboard**: what you own by type over time, as stacked areas or columns,
   plus net worth, the return on each investment, and non-essential spending by
   category (pie) and by month against your target (line)
-- **Cashflow**: the Sankey diagram of your monthly plan
+- **Cashflow**: the Sankey diagram of your monthly plan. **Adjust chart** lets you
+  drag its boxes and labels, which snap into line (hold Alt to move freely, or use
+  the arrow keys), and change colours, labels and height
 - **Schedule**: one month of payments by day, and what subscriptions cost a year
 - **Spending**: record non-essential purchases one at a time, with a date and a
   category, and set a monthly target. This is separate from the cashflow plan
@@ -138,6 +140,7 @@ cd src-tauri && cargo test   # data rules, encryption and saving
 | `src/` | Svelte 5 UI |
 | `src/lib/rules.json` | Account types and investment categories, read by both sides |
 | `src/lib/finance.js`, `src/lib/sankey.js` | Returns, check-in dates, chart data and layout |
+| `src/lib/snap.js` | Lining up boxes as they are moved in the cashflow diagram |
 | `tools/make-topo.mjs` | Draws the contour background (`npm run topo`) |
 
 ## Look
