@@ -2,6 +2,7 @@
   // One entry in a chart's key. Clicking it opens the colour picker, and the
   // chart follows the picker until a colour is settled on, which is then saved.
   import { getContext } from "svelte";
+  import ColourPicker from "./ColourPicker.svelte";
   import { BASES, colourOf } from "./colours.js";
   import { theme } from "./theme.svelte.js";
 
@@ -9,13 +10,24 @@
   let { id, base = BASES[id], shape = "", children } = $props();
 
   const colours = getContext("colours");
+  let button;
+  let open = $state(false);
   const value = $derived.by(() => {
     void theme.dark; // the starting colours differ between light and dark mode
     return colours.chosen.get(id) ?? getComputedStyle(document.documentElement).getPropertyValue(base).trim();
   });
+
+  function close() {
+    open = false;
+    button.focus({ preventScroll: true });
+  }
 </script>
 
-<label class="pick" title="Change this colour">
-  <input type="color" {value} oninput={(e) => colours.preview(id, e.currentTarget.value)} onchange={(e) => colours.save(id, e.currentTarget.value)} />
-  <i class="key {shape}" style:--slice={colourOf(id, base)}></i><span>{@render children()}</span>
-</label>
+<span class="pick">
+  <button type="button" title="Change this colour" aria-expanded={open} bind:this={button} onclick={() => (open = !open)}>
+    <i class="key {shape}" style:--slice={colourOf(id, base)}></i><span>{@render children()}</span>
+  </button>
+  {#if open}
+    <ColourPicker anchor={button} {value} name={button.innerText} onpreview={(c) => colours.preview(id, c)} onpick={(c) => colours.save(id, c)} onclose={close} />
+  {/if}
+</span>

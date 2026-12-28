@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { assetBase, assetColour, BASES, pieBase, pieColour, withColour, withoutColours } from "../src/lib/colours.js";
+import { assetBase, assetColour, BASES, hexToHsv, hsvToHex, parseHex, pieBase, pieColour, withColour, withoutColours } from "../src/lib/colours.js";
 import * as f from "../src/lib/finance.js";
 import { layout, planTotals } from "../src/lib/sankey.js";
 
@@ -145,6 +145,16 @@ test("chart colours can be changed one at a time", () => {
   assert.deepEqual(withoutColours(two, ["own-cash", "own-funds"]), [{ key: "flow-in", colour: "#222222" }]);
   assert.equal(pieColour({ id: "c1", slot: 1 }), "var(--c-pie-c1, var(--g-savings))");
   assert.equal(pieColour({ id: "other", slot: "other" }), "var(--c-pie-other, var(--g-other))");
+});
+
+test("colours survive the picker's sliders", () => {
+  for (const c of ["#000000", "#ffffff", "#ff0000", "#00ff00", "#0000ff", "#0b7fc2", "#c08200", "#8b918d"]) {
+    const back = hsvToHex(...hexToHsv(c));
+    for (const i of [1, 3, 5]) assert.ok(Math.abs(parseInt(back.slice(i, i + 2), 16) - parseInt(c.slice(i, i + 2), 16)) <= 3, `${c} became ${back}`);
+  }
+  assert.equal(hsvToHex(300, 100, 80), "#cc00cc");
+  assert.equal(parseHex(" CC00cc "), "#cc00cc");
+  assert.equal(parseHex("#cc0"), null);
 });
 
 test("every chart colour on offer is used by the stylesheet", () => {

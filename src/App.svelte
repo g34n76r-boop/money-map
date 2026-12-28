@@ -124,8 +124,9 @@
   const chosen = $derived(view?.data.settings.chart_colours ?? []);
   const chosenColours = $derived(new Map(chosen.map((c) => [c.key, c.colour])));
   async function saveColours(chart_colours) {
+    const settled = trying;
     await attempt(() => api.updateSettings({ ...view.data.settings, chart_colours }), changed, (e) => (error = e));
-    trying = null;
+    if (trying === settled) trying = null; // unless the slider has moved again
   }
   setContext("colours", {
     get chosen() {
