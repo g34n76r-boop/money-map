@@ -99,5 +99,15 @@ const ropeBridge = [
   { on: [{ l: "M176 86V65", w: 1.8 }, "M176 65c3-1.8 5.4-1.8 7.8 0s4.8 1.8 7.2.3v7.8c-2.4 1.5-4.8 1.5-7.2-.3s-4.8-1.8-7.8 0z"], ...flat(1) },
 ];
 
-// Tabs without a picture of their own show the mountain.
-export const SCENES = { graphics: mountain, schedule: sun, spending: bags, pension: lighthouse, mortgage: cabin, loans: ropeBridge, settings: cogs };
+const river = [
+  peaks,
+  { on: ["M-10 88C30 78 78 88 112 98 150 88 180 84 216 92V264H-10z"], a: .36, y1: 78 },
+  { on: ["M-10 150C30 140 60 150 84 176S96 236 90 264H-10z"], over: true, a: .22, y1: 140 },
+  { on: ["M216 112C180 116 140 140 128 166S160 214 164 264H216z"], over: true, a: .3, y1: 112 },
+  { on: ["M108 98C140 105 148 115 108 129 56 147 22 166 66 192 96 210 96 236 60 264H172C176 226 150 204 120 188 84 168 96 156 136 139 176 121 164 103 112 98z"], a: .85, b: .08, y1: 98 },
+  { on: [pine(28, 74, 34), pine(44, 80, 26), pine(186, 72, 36), pine(170, 80, 26), pine(198, 82, 30)], a: .5, b: .4, y1: 70, y2: 112 },
+  { on: [pine(18, 114, 60), pine(188, 128, 70)], a: .6, b: .4, y1: 114, y2: 200 },
+  { on: [pine(30, 168, 76), pine(196, 178, 70)], a: .85, b: .4, y1: 168, y2: 250 },
+];
+
+export const SCENES = { graphics: mountain, cashflow: river, schedule: sun, spending: bags, pension: lighthouse, mortgage: cabin, loans: ropeBridge, settings: cogs };

@@ -1,7 +1,7 @@
 <script>
   import { SCENES } from "./scenes.js";
   let { tab } = $props();
-  const scene = $derived(SCENES[tab] ?? SCENES.graphics);
+  const scene = $derived(SCENES[tab]);
   // What stands in front of a layer, which that layer must not show through.
   const front = (i) => scene.slice(i + 1).filter((layer) => !layer.over).flatMap((layer) => layer.on);
 </script>
