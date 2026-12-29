@@ -32,7 +32,7 @@
 
   const pen = document.createElement("canvas").getContext("2d");
   const measure = (text, weight, size) => {
-    pen.font = `${weight} ${size}px Cabin, system-ui, sans-serif`;
+    pen.font = `${weight} ${size}px ${getComputedStyle(document.body).fontFamily}`;
     return pen.measureText(text).width;
   };
   function label(n, moved) {

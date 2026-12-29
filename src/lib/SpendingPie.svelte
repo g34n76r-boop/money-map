@@ -29,7 +29,8 @@
   });
   const wedge = $derived((s) => `M${cx} ${CY}L${at(s.from, R).join(" ")}A${R} ${R} 0 ${s.share > 0.5 ? 1 : 0} 1 ${at(s.to, R).join(" ")}Z`);
   const percent = (r) => (r.share < 0.01 ? "<1%" : `${Math.round(r.share * 100)}%`);
-  const short = (s) => (s.length > 14 ? `${s.slice(0, 13)}…` : s);
+  const most = $derived(width < 500 ? 11 : 14);
+  const short = $derived((s) => (s.length > most ? `${s.slice(0, most - 1).trimEnd()}…` : s));
 </script>
 
 <div class="card-head">

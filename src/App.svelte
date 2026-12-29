@@ -25,6 +25,10 @@
   let intro = $state(false); // Getting Started, before a file exists
   let tab = $state("graphics");
   const CHART_HEIGHT = 440;
+  const TITLES = {
+    graphics: "Dashboard", cashflow: "Monthly cashflow plan", schedule: "Schedule", spending: "Non-essential spending",
+    pension: "Pension calculator", mortgage: "Mortgage calculator", loans: "Loans calculator", settings: "Settings",
+  };
   let cashflowMode = $state("view"); // or "plan" or "chart" while changing them
   let now = $state(today());
   let notice = $state("");
@@ -196,15 +200,17 @@
   {#if notice}<div class="banner" role="status">{notice}<button class="link" onclick={() => (notice = "")}>Dismiss</button></div>{/if}
 {/snippet}
 
-{#snippet statusbar()}
-  <footer class="statusbar">
-    <span class="file" title={view.path}><Symbol name="lock" size={14} /> {view.file_name}</span>
-    <span class="grow">{#if saving}Saving…{:else if view.dirty}Unsaved changes{:else}Saved {when(view.data.saved_at)}{/if}</span>
-    <button class="link" onclick={save} disabled={!view.dirty || saving} title="Ctrl+S">Save</button>
-    <button class="link" onclick={backup}>Backup…</button>
-    {#if !setup}<button class="link" onclick={() => open("settings")}>Settings</button>{/if}
-    <button class="link" onclick={lock} title="Ctrl+L">Lock</button>
-  </footer>
+{#snippet fileButtons()}
+  <div class="glass">
+    <button onclick={save} disabled={!view.dirty || saving} title="Save (Ctrl+S)" aria-label="Save"><Symbol name="save" size={18} /></button>
+    <button onclick={backup} title="Back up…" aria-label="Back up"><Symbol name="backup" size={18} /></button>
+    <ThemeToggle />
+    <button onclick={lock} title="Lock (Ctrl+L)" aria-label="Lock"><Symbol name="lock" size={18} /></button>
+  </div>
+{/snippet}
+
+{#snippet place(id, label, icon)}
+  <button class:active={tab === id} aria-current={tab === id ? "page" : undefined} onclick={() => open(id)}><Symbol name={icon} size={18} /><span class="name">{label}</span></button>
 {/snippet}
 
 {#if !view}
@@ -215,52 +221,57 @@
     <Title onUnlocked={unlocked} onGetStarted={() => ((intro = true), (notice = ""))} {notice} />
   {/if}
 {:else if setup}
-  <div class="shell">
-    <header class="topbar"><strong class="brand"><Brand name="logo" /><span>money map</span></strong><span class="muted">Getting started</span><span class="push"><ThemeToggle /></span></header>
-    <div class="neatline"></div>
+  <div class="shell plain"><div class="pane">
+    <header class="toolbar"><div class="heading"><strong>Getting started</strong><small>{view.file_name}</small></div>{@render fileButtons()}</header>
     {@render banners()}
     <main><Setup {view} onChange={changed} onError={(e) => (error = e)} onDone={() => ((notice = ""), open("graphics"))} /></main>
-    {@render statusbar()}
-  </div>
+  </div></div>
 {:else if tab === "entry"}
   <div class="shell">
-    <div class="neatline"></div>
-    {@render banners()}
-    <DataEntry {view} onChange={changed} onError={(e) => (error = e)} onClose={() => open("graphics")} />
+    <DataEntry {view} {banners} onChange={changed} onError={(e) => (error = e)} onClose={() => open("graphics")} />
   </div>
 {:else}
   <div class="shell">
-    <header class="topbar" class:busy={extras.length}>
-      <strong class="brand"><Brand name="logo" /><span>money map</span></strong>
+    <aside class="sidebar">
       <nav aria-label="Main">
-        {#each [["graphics", "Dashboard"], ["cashflow", "Cashflow"], ["schedule", "Schedule"], ["spending", "Spending"], ...extras] as [id, label]}
-          <button class:active={tab === id} aria-current={tab === id ? "page" : undefined} onclick={() => open(id)}>{label}</button>
-        {/each}
+        <h2>Money</h2>
+        {@render place("graphics", "Dashboard", "dashboard")}
+        {@render place("cashflow", "Cashflow", "flow")}
+        {@render place("schedule", "Schedule", "calendar")}
+        {@render place("spending", "Spending", "bag")}
+        {#if extras.length}<h2>Calculators</h2>{/if}
+        {#each extras as [id, label]}{@render place(id, label, { pension: "pension", mortgage: "property", loans: "loan" }[id])}{/each}
       </nav>
-      <ThemeToggle />
-      <button class="enter" class:overdue={status.state === "overdue"} disabled={status.state === "none"} onclick={() => open("entry")}>
-        <Symbol name="pencil" size={20} />
-        <span>Enter data<small>{entryNote}</small></span>
-      </button>
+      <div class="side-foot">
+        {@render place("settings", "Settings", "gear")}
+        <div class="side-file" title={view.path}><Brand name="logo" /><span><strong>{view.file_name}</strong><small>{#if saving}Saving…{:else if view.dirty}Unsaved changes{:else}Saved {when(view.data.saved_at)}{/if}</small></span></div>
+      </div>
+    </aside>
+    <div class="pane">
+    <header class="toolbar">
+      <div class="heading"><strong>{TITLES[tab]}</strong><small>{entryNote}</small></div>
+      {#if tab === "cashflow"}
+        <div class="glass">
+          {#if cashflowMode === "view"}
+            <button disabled={!view.data.flows.length} onclick={() => (cashflowMode = "chart")}>Adjust chart</button>
+            <button onclick={() => (cashflowMode = "plan")}>Edit plan</button>
+          {:else}
+            <button onclick={() => (cashflowMode = "view")}>Done</button>
+          {/if}
+        </div>
+      {/if}
+      {@render fileButtons()}
+      <div class="glass" class:prominent={status.state !== "overdue"} class:overdue={status.state === "overdue"}>
+        <button disabled={status.state === "none"} onclick={() => open("entry")}><Symbol name="pencil" size={17} /><span class="words">Enter data</span></button>
+      </div>
     </header>
-    <div class="neatline"></div>
     {@render banners()}
     <main>
       <div class="page">
         {#if tab === "graphics"}
           <Graphics {view} />
         {:else if tab === "cashflow"}
-          <div class="card-head">
-            <h1>Monthly cashflow plan</h1>
-            {#if cashflowMode === "view"}
-              <div class="toggles">
-                <button disabled={!view.data.flows.length} onclick={() => (cashflowMode = "chart")}>Adjust chart</button>
-                <button onclick={() => (cashflowMode = "plan")}>Edit plan</button>
-              </div>
-            {:else}
-              <button onclick={() => (cashflowMode = "view")}>Done</button>
-            {/if}
-          </div>
+          <h1>Monthly cashflow plan</h1>
           {#if cashflowMode === "plan"}
             <CashflowEditor {view} onChange={changed} onError={(e) => (error = e)} />
           {:else if cashflowMode === "chart"}
@@ -283,6 +294,6 @@
         {/if}
       </div>
     </main>
-    {@render statusbar()}
+    </div>
   </div>
 {/if}

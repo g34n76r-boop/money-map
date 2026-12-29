@@ -5,7 +5,7 @@
   import PastMonths from "./PastMonths.svelte";
   import Symbol from "./Symbol.svelte";
 
-  let { view, onChange, onError, onClose } = $props();
+  let { view, banners, onChange, onError, onClose } = $props();
 
   const now = today();
   const data = $derived(view.data);
@@ -135,13 +135,28 @@
   const signed = (v) => `${v > 0 ? "+" : ""}${money(v, account.currency)}`;
 </script>
 
-<div class="entry">
-  <header class="entry-head">
-    <h1>Data entry</h1>
-    <span class="muted">{pending.size ? `${plural(pending.size, "account")} to do` : `Up to date. Next entry ${niceDate(status.due)}.`}</span>
-    <button onclick={() => ((past = !past), (finished = leaving = false))}>{past ? "Back to today's entry" : "Fill in past months"}</button>
-    <button onclick={close}>Back to dashboard</button>
+<aside class="sidebar">
+  <nav aria-label="Accounts">
+    <h2>Accounts</h2>
+    {#each accounts as a (a.id)}
+      <button class:active={!finished && a.id === account.id} aria-current={!finished && a.id === account.id ? "page" : undefined} onclick={() => open(a.id)}>
+        <Symbol name={a.kind} size={18} /><span class="name">{a.name}</span>
+        <span class="mark" class:ok={!pending.has(a.id)} title={pending.has(a.id) ? "To do" : "Up to date"}>{pending.has(a.id) ? "•" : "✓"}</span>
+      </button>
+    {/each}
+  </nav>
+  <div class="order">
+    <button onclick={() => shift(-1)} disabled={accounts[0]?.id === account?.id} title="Move this account up" aria-label="Move this account up"><Symbol name="up" size={16} /></button>
+    <button onclick={() => shift(1)} disabled={accounts.at(-1)?.id === account?.id} title="Move this account down" aria-label="Move this account down"><Symbol name="down" size={16} /></button>
+  </div>
+</aside>
+<div class="pane entry">
+  <header class="toolbar">
+    <div class="glass"><button onclick={close} title="Back to dashboard" aria-label="Back to dashboard"><Symbol name="back" size={18} /></button></div>
+    <div class="heading"><strong>Data entry</strong><small>{pending.size ? `${plural(pending.size, "account")} to do` : `Up to date. Next entry ${niceDate(status.due)}.`}</small></div>
+    <div class="glass"><button onclick={() => ((past = !past), (finished = leaving = false))}>{past ? "Back to today's entry" : "Fill in past months"}</button></div>
   </header>
+  {@render banners()}
   {#if leaving && unsaved.length}
     <div class="banner error" role="alert">
       You haven't saved what you typed for {unsaved.map((a) => a.name).join(", ")}.
@@ -229,17 +244,4 @@
       </div>
     </div>
   {/if}
-
-  <nav class="sheet-tabs" aria-label="Accounts">
-    <button class="shift" onclick={() => shift(-1)} disabled={accounts[0]?.id === account?.id} title="Move this tab earlier" aria-label="Move this tab earlier">‹</button>
-    <div class="tabs">
-      {#each accounts as a (a.id)}
-        <button class="tab" class:active={!finished && a.id === account.id} aria-current={!finished && a.id === account.id ? "page" : undefined} onclick={() => open(a.id)}>
-          <Symbol name={a.kind} size={16} /> {a.name}
-          <span class="mark" class:ok={!pending.has(a.id)} title={pending.has(a.id) ? "To do" : "Up to date"}>{pending.has(a.id) ? "•" : "✓"}</span>
-        </button>
-      {/each}
-    </div>
-    <button class="shift" onclick={() => shift(1)} disabled={accounts.at(-1)?.id === account?.id} title="Move this tab later" aria-label="Move this tab later">›</button>
-  </nav>
 </div>

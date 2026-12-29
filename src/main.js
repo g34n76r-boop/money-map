@@ -1,13 +1,12 @@
 import { mount } from "svelte";
-import "@fontsource/cabin/latin-400.css";
-import "@fontsource/cabin/latin-600.css";
-import "@fontsource/cabin/latin-700.css";
-import "@fontsource/cabin/latin-400-italic.css";
-import "@fontsource/cabin/latin-ext-400.css";
-import "@fontsource/cabin/latin-ext-600.css";
+import "@fontsource-variable/inter/wght.css";
 import "./app.css";
+import "./mac.css";
 import "./lib/theme.svelte.js";
 import App from "./App.svelte";
+
+// On a Mac the sidebar leaves room for the window buttons.
+document.documentElement.classList.toggle("mac", navigator.userAgent.includes("Macintosh"));
 
 // Block the browser context menu and drag-and-drop of files onto the window:
 // neither is needed, and both are ways for outside content to get in.

@@ -1,0 +1,153 @@
+/* The macOS look, loaded after app.css. It follows macOS 27: an edge-to-edge
+   sidebar with coloured icons, one toolbar with glass groups, and grouped boxes
+   on a plain window. app.css still does the layout inside each page. */
+:root {
+  --paper: #ffffff; --panel: #f7f7f8; --ink: #1d1d1f; --muted: #66666b; --line: #dcdce0; --grid: #e6e6e9;
+  --blue: #0068d9; --accent: #0071e3; --on-accent: #fff; --water: #e8f1fd; --contour: #0068d9; --woodland: #1f8a3c;
+  --neg: #cf2222; --pos: #1a7f37; --amber: #ff9f0a; --on-amber: #2b1a00; --in: #2a9d4a; --out: #c2452b;
+  --field: #fff; --pop: rgb(252 252 253 / .86); --fill: rgb(0 0 0 / .055); --fill-strong: rgb(0 0 0 / .1);
+  --side: linear-gradient(180deg, #e9eef6, #eeedf3 55%, #f2edf0); --edge: rgb(0 0 0 / .1);
+  --glass: rgb(255 255 255 / .78); --glass-edge: inset 0 0 0 .5px rgb(0 0 0 / .1), inset 0 1px 0 #fff, 0 1px 5px rgb(0 0 0 / .1);
+  --raised: 0 0 0 .5px rgb(0 0 0 / .07), 0 1px 3px rgb(0 0 0 / .18); --pill: #fff;
+  --g-cash: #007aff; --g-savings: #c2452b; --g-equities: #0d9c94; --g-funds: #cf7a00; --g-bonds: #e8345f;
+  --g-metals: #94591a; --g-crypto: #7d4fd8; --g-property: #2a9d4a; --g-other: #8e8e93;
+  --g-own-1: #5856d6; --g-own-2: #7c8500; --g-own-3: #b0368f;
+  --topo: none; --hover: var(--fill);
+  font: 14px/1.43 -apple-system, "Inter Variable", system-ui, sans-serif; letter-spacing: -.006em;
+}
+:root[data-theme="dark"] {
+  --paper: #1e1e20; --panel: #2a2a2c; --ink: #f5f5f7; --muted: #a1a1a8; --line: #434347; --grid: #3a3a3d;
+  --blue: #5cabff; --accent: #0a74e8; --water: #1d3350; --contour: #5cabff; --woodland: #41c463;
+  --neg: #ff7b72; --pos: #4cd070; --in: #30a850; --out: #e0602f;
+  --field: #38383b; --pop: rgb(50 50 53 / .86); --fill: rgb(255 255 255 / .08); --fill-strong: rgb(255 255 255 / .15);
+  --side: linear-gradient(180deg, #26292f, #29282e 55%, #2c282b); --edge: rgb(255 255 255 / .09);
+  --glass: rgb(72 72 76 / .6); --glass-edge: inset 0 0 0 .5px rgb(255 255 255 / .16), inset 0 1px 0 rgb(255 255 255 / .14), 0 1px 6px rgb(0 0 0 / .3);
+  --raised: inset 0 .5px 0 rgb(255 255 255 / .18), 0 1px 3px rgb(0 0 0 / .4); --pill: #69696e;
+  --g-cash: #2f8fff; --g-savings: #e0602f; --g-equities: #17a098; --g-funds: #c98500; --g-bonds: #f0476e;
+  --g-metals: #a06a2a; --g-crypto: #9a6cf0; --g-property: #30a850; --g-other: #8e8e93;
+  --g-own-1: #7d7aff; --g-own-2: #949c2a; --g-own-3: #cf5cb0;
+}
+html { scroll-padding: 76px 0 24px; }
+body { background: var(--paper); }
+body::before { display: none; }
+h1, h2, h3 { letter-spacing: -.015em; }
+h1 { font-size: 24px; } h2 { font-size: 18px; } h3 { font-size: 14px; font-weight: 600; }
+small { font-size: 12px; } .small, .strength { font-size: 12.5px; } .lead { font-size: 15px; }
+
+/* Controls */
+button { background: var(--fill); border: 0; border-radius: 7px; padding: 5px 13px; font-weight: 500; }
+button:hover:not(:disabled) { background: var(--fill-strong); }
+button.primary { background: var(--accent); color: var(--on-accent); font-weight: 500; }
+button.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, #000); }
+button.link { font-weight: 400; }
+button.wide { border-radius: 99px; padding: 8px; }
+:is(input, select, button):focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: 1px; }
+input, select { background-color: var(--field); border: 0; border-radius: 7px; padding: 5px 9px; box-shadow: 0 0 0 .5px var(--edge), 0 .5px 1.5px rgb(0 0 0 / .14); }
+/* A pop-up button, with the two small arrows. */
+select { appearance: none; -webkit-appearance: none; padding-right: 26px; background: var(--field) no-repeat right 8px center / 9px 13px; text-overflow: ellipsis;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 13' fill='none' stroke='%237d7d84' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1.500 4.500 3-3 3 3m-6 4 3 3 3-3'/%3E%3C/svg%3E"); }
+label { font-size: 13px; font-weight: 500; } label input { font-size: 14px; } label.inline, label.check { font-size: 14px; }
+input.big { font-size: 20px; }
+.details :is(input, select) { font-size: 14px; } .details h4 { font-size: 13px; }
+.field > span { font-size: 13px; font-weight: 500; }
+/* Checkboxes that say Track or Schedule stay tick boxes, as in System Settings lists. */
+input:is([type="checkbox"], [type="range"]) { box-shadow: none; }
+.segmented { flex-wrap: nowrap; padding: 2px; border-radius: 8px; background: var(--fill); width: max-content; max-width: 100%; }
+.segmented button, .segmented button:first-child, .segmented button:last-child { margin: 0; border-radius: 6px; padding: 3px 13px; background: none; font-weight: 500; }
+.segmented button.active, .segmented button.active:hover:not(:disabled) { background: var(--pill); color: var(--ink); box-shadow: var(--raised); }
+.segmented.small button { padding: 2px 11px; font-size: 13px; }
+.chip { border-radius: 99px; font-size: 13px; padding: 2px 11px; }
+.chip.on, .chip.on:hover:not(:disabled) { background: var(--accent); color: var(--on-accent); }
+
+/* Grouped boxes */
+.card, .tile { border: 0; border-radius: 12px; box-shadow: 0 0 0 .5px var(--edge); padding: 16px 18px; }
+.tile { padding: 13px 18px; } .tile span { font-size: 13px; } .tile strong { font-size: 25px; font-weight: 600; letter-spacing: -.025em; font-variant-numeric: tabular-nums; } .tile em { font-size: 14px; }
+.note, .chosen-box { border-radius: 9px; }
+.tag { color: var(--muted); font-size: 12px; }
+th { font-size: 12px; font-weight: 500; } td { font-size: 14px; } th, td { padding-top: 7px; padding-bottom: 7px; }
+.page > .scroll > .types { border: 0; }
+.page { gap: 14px; } .two, .settings, .tiles, .categories { gap: 14px; }
+.legend { font-size: 13px; } .chart text { font-size: 12.5px; } .chart .tick, .chart .node-value { font-size: 12px; }
+.key, .pick .key { width: 11px; height: 11px; border-radius: 50%; } .key.series-line { border-radius: 0; }
+.pick > button { font-weight: 400; } .pick .key { width: 13px; height: 13px; }
+.node { rx: 3px; } .share-bar { height: 20px; }
+.tip, .picker { border: 0; border-radius: 11px; background: var(--pop); backdrop-filter: blur(24px) saturate(1.6); box-shadow: 0 0 0 .5px var(--edge), 0 8px 26px rgb(0 0 0 / .2); font-size: 13px; }
+.picker::before { display: none; }
+.warn { border-left: 0; } .hero { font-size: 38px; font-weight: 600; letter-spacing: -.03em; } .hero-sub { font-size: 17px; }
+
+/* Window: sidebar on the left, toolbar over the content */
+.shell { display: grid; grid-template-columns: 206px minmax(0, 1fr); }
+.shell.plain { grid-template-columns: minmax(0, 1fr); }
+.sidebar { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 1px; padding: 14px 10px 10px; overflow-y: auto; background: var(--side); box-shadow: inset -.5px 0 0 var(--edge); }
+/* Room for the red, yellow and green window buttons. */
+:root.mac .sidebar { padding-top: 56px; } :root.mac .plain .toolbar { padding-left: 96px; }
+.sidebar h2 { margin: 14px 10px 4px; font-size: 11.5px; font-weight: 600; letter-spacing: 0; color: var(--muted); } .sidebar h2:first-child { margin-top: 0; }
+.sidebar button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 6px 10px; border-radius: 8px; background: none; text-align: left; font-weight: 400; }
+.sidebar button .symbol { color: var(--accent); } :root[data-theme="dark"] .sidebar button .symbol { color: #4aa3ff; }
+.sidebar button:hover:not(:disabled) { background: var(--fill); }
+.sidebar button.active, .sidebar button.active:hover { background: var(--fill-strong); font-weight: 500; }
+.sidebar .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-foot { margin-top: auto; padding-top: 14px; }
+.side-file { display: flex; gap: 9px; align-items: center; margin-top: 8px; padding: 9px 10px 4px; border-top: .5px solid var(--edge); font-size: 13px; line-height: 1.3; }
+.side-file .brand-logo { width: 28px; height: 28px; flex: none; } .side-file > span { min-width: 0; } .side-file strong { display: block; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-file small { font-size: 11.5px; color: var(--muted); }
+.pane { min-width: 0; min-height: 100vh; display: flex; flex-direction: column; }
+.toolbar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 10px 16px 10px 22px; background: color-mix(in srgb, var(--paper) 80%, transparent); backdrop-filter: blur(22px) saturate(1.7); }
+.toolbar .heading { flex: 1; min-width: 0; line-height: 1.25; } .toolbar .heading strong { display: block; font-size: 16px; font-weight: 600; letter-spacing: -.015em; }
+.toolbar .heading small { color: var(--muted); }
+.glass { display: flex; padding: 3px; border-radius: 99px; background: var(--glass); box-shadow: var(--glass-edge); }
+.glass button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-width: 32px; height: 28px; padding: 0 12px; border-radius: 99px; background: none; white-space: nowrap; }
+.glass button:has(> .symbol:only-child) { padding: 0 7px; }
+.glass.prominent, .glass.overdue { padding: 0; } .glass.prominent button, .glass.overdue button { height: 34px; padding: 0 15px; background: var(--accent); color: var(--on-accent); }
+.glass.overdue button { background: var(--amber); color: var(--on-amber); }
+.corner .theme-toggle { height: auto; padding: 6px 13px 6px 10px; border-radius: 99px; background: var(--glass); box-shadow: var(--glass-edge); }
+main { padding: 6px 22px 26px; }
+.shell main h1, .entry-head h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.shell.plain main h1 { position: static; width: auto; height: auto; clip-path: none; overflow: visible; }
+.banner { border: 0; border-radius: 10px; margin: 4px 22px 10px; }
+.statusbar { display: none; }
+
+/* Data entry: the accounts are the sidebar */
+.entry-head { display: contents; }
+.sidebar .mark { margin: 0; font-size: 13px; color: var(--accent); } .sidebar .mark.ok { color: var(--muted); font-weight: 500; }
+.order { display: flex; gap: 2px; margin-top: auto; padding-top: 8px; } .order button { width: auto; padding: 5px 8px; }
+.entry-body { padding: 6px 22px 26px; margin: 0; max-width: 1020px; gap: 14px; } .entry-body > div { gap: 14px; }
+.all-done .symbol { color: var(--accent); }
+
+/* Title page: a welcome window */
+.title-page { background: radial-gradient(90% 70% at 50% 0, color-mix(in srgb, var(--accent) 9%, var(--paper)), var(--paper)); }
+.cover { width: min(430px, 100%); border: 0; background: none; text-align: center; }
+.cover .brand-logo { width: 112px; height: 112px; margin: 0 auto 16px; border-radius: 26px; filter: drop-shadow(0 6px 14px rgb(0 0 0 / .22)); }
+.cover h1 { font-size: 32px; font-weight: 700; letter-spacing: -.03em; margin: 0; } .cover .tagline { margin: 4px 0 0; font-size: 15px; color: var(--muted); }
+.cover-body { width: 100%; padding: 28px 0 14px; } .cover-body form { text-align: left; } .cover-body form .path { text-align: center; }
+.cover-body input { padding: 9px 12px; border-radius: 9px; }
+.cover-foot { font-size: 12.5px; }
+.signposts { gap: 8px; }
+.signpost, .signpost.primary { clip-path: none; padding: 0; border-radius: 13px; background: var(--fill) !important; color: var(--ink); }
+.signpost > span, .signpost.primary > span { clip-path: none; background: none; padding: 11px 16px; font-size: 15px; font-weight: 600; }
+.signpost .symbol { color: var(--accent); } :root[data-theme="dark"] .signpost .symbol { color: #4aa3ff; }
+.signpost.primary, .signpost.primary:hover { background: var(--accent) !important; color: var(--on-accent); } :root .signpost.primary .symbol { color: inherit; }
+.signpost:hover:not(:disabled):not(.primary) { background: var(--fill-strong) !important; }
+.signpost small { opacity: .75; }
+
+/* Setup steps */
+.trail li:not(:last-child)::after { top: 14px; left: 38px; border-top: 2px solid var(--line); }
+.trail b { width: 30px; height: 30px; border: 0; background: var(--fill-strong); color: var(--muted); font-weight: 600; }
+.trail .here b, .trail .done b { background: var(--accent); color: var(--on-accent); }
+.trail button { font-weight: 500; }
+
+@media (max-width: 900px) { .shell:not(.plain) { grid-template-columns: 180px minmax(0, 1fr); } .toolbar .words { display: none; } }
+
+/* Settings: beside a sidebar the accounts table has less room, and its headings
+   already say what the tick boxes are for. */
+#accounts .types td { font-size: 13px; } #accounts .types :is(input, select) { font-size: 13px; padding-top: 4px; padding-bottom: 4px; }
+#accounts .types label.check { font-size: 0; } #accounts .types th { white-space: normal; vertical-align: bottom; }
+#accounts .types :is(th, td) { padding-right: 7px; } #accounts .types input:not([type="checkbox"]) { width: 158px; }
+#accounts .types .row-actions .link { padding: 0 3px; }
+/* Two lists side by side need more room than two charts. */
+.two:not(:has(.chart)) { grid-template-columns: repeat(auto-fit, minmax(430px, 1fr)); }
+@media (max-width: 1199px) {
+  #accounts .types input:not([type="checkbox"]) { width: 140px; } #accounts .types select { width: 118px; } #accounts .types td:nth-child(4) select { width: 142px; }
+}
+.two td { padding-right: 9px; }
+.side-file .brand-logo, .cover .brand-logo { outline: .5px solid var(--edge); outline-offset: -.5px; } .side-file .brand-logo { border-radius: 6px; }
