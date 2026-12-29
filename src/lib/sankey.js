@@ -2,12 +2,14 @@
 // accounts in the middle, spending on the right. Boxes the user has moved go
 // where they were put.
 
+import { level, order } from "./arrange.js";
+
 const NODE_W = 14;
 /** Box positions are saved as parts of this many, so that they suit any size. */
 export const PLACES = 10000;
 
 /** How the diagram looks until it is adjusted. The same as in model.rs. */
-export const PLAIN_CHART = { height: 0, ends: "right", links: "kind", values: "amount", label_size: 14, boxes: [] };
+export const PLAIN_CHART = { height: 0, ends: "near", links: "kind", values: "amount", label_size: 14, boxes: [] };
 /** A box that hasn't been adjusted. */
 export const PLAIN_BOX = { at: null, colour: "", label: "", dx: 0, dy: 0 };
 
@@ -42,79 +44,96 @@ export function layout(data, width, { minHeight = 320, sidePad = 150 } = {}) {
     moved = false;
     for (const l of transfers) if (l.to.col <= l.from.col) (l.to.col = l.from.col + 1), (moved = true);
   }
-  // Everything money stops at goes in the last column: spending, and accounts
-  // that only receive. That keeps the bands from crossing them. The user can
-  // have them one column after what feeds them instead.
+  // Everything money stops at can go in the last column: spending, and accounts
+  // that only receive. Unless the user asks for that, they go one column after
+  // what feeds them, level with the next stage.
   const sinks = all.filter((n) => !n.out);
   const lastCol = Math.max(...all.filter((n) => n.out).map((n) => n.col)) + 1;
   const near = (n) => Math.max(...links.filter((l) => l.to === n).map((l) => l.from.col)) + 1;
   for (const n of sinks) n.col = chart.ends === "near" ? near(n) : lastCol;
 
   const cols = Array.from({ length: lastCol + 1 }, (_, c) => all.filter((n) => n.col === c)).filter((c) => c.length);
+  cols.forEach((col, c) => col.forEach((n) => (n.c = c)));
   for (const n of all) n.value = Math.max(n.in, n.out);
-  // Middle columns have their labels above the bar, so they need more room.
-  const gapOf = (c) => (c > 0 && c < cols.length - 1 ? 44 : 26);
-  const least = Math.max(...cols.map((col, c) => col.length * (gapOf(c) + 16) + 60));
+  for (const col of cols) col.sort((a, b) => b.value - a.value);
+  cols.forEach((col, c) => {
+    for (const n of col) n.side = c === 0 ? "left" : !n.out || c === cols.length - 1 ? "right" : "above";
+  });
+
+  // Cut each band where it passes a column, with a place to pass through.
+  const total = all.filter((n) => !n.in).reduce((s, n) => s + n.out, 0);
+  const pieces = [];
+  for (const l of links) {
+    l.via = [];
+    for (let c = l.from.c + 1; c < l.to.c; c++) {
+      const v = { c, value: l.amount, passing: true };
+      l.via.push(v);
+      cols[c].push(v);
+    }
+    const stops = [l.from, ...l.via, l.to];
+    stops.slice(1).forEach((to, i) => pieces.push({ from: stops[i], to, amount: l.amount, share: l.amount / total }));
+  }
+  order(cols, pieces);
+
+  // Labels above a box, and beside one, need room.
+  const gap = (a, b) => (b.side === "above" ? 44 : a.passing && b.passing ? 6 : a.passing || b.passing ? 16 : 26);
+  const gaps = (col) => col.reduce((s, n, i) => s + (i ? gap(col[i - 1], n) : 0), 0);
+  const least = Math.max(...cols.map((col) => gaps(col) + 60 + 16 * col.filter((n) => !n.passing).length));
   const height = Math.max(minHeight, least);
   const top = cols.length > 2 ? 46 : 24;
-  const scale = Math.min(
-    ...cols.map((col, c) => (height - top - 24 - gapOf(c) * (col.length - 1)) / col.reduce((s, n) => s + n.value, 0)),
-  );
-
-  const place = (col) => {
-    const gap = gapOf(cols.indexOf(col));
-    const used = col.reduce((s, n) => s + n.h, 0) + gap * (col.length - 1);
-    let y = Math.max(top, (height + top - 24 - used) / 2);
-    for (const n of col) (n.y = y), (y += n.h + gap);
-  };
-  for (const n of all) n.h = Math.max(2, n.value * scale);
-  for (const col of cols) col.sort((a, b) => b.value - a.value), place(col);
-
-  // A few sweeps ordering each column by where its neighbours are.
-  const middle = (n) => n.y + n.h / 2;
-  const pull = (n, end, far) => {
-    const ls = links.filter((l) => l[end] === n);
-    const w = ls.reduce((s, l) => s + l.amount, 0);
-    return w ? ls.reduce((s, l) => s + middle(l[far]) * l.amount, 0) / w : middle(n);
-  };
-  for (let sweep = 0; sweep < 4; sweep++) {
-    const right = sweep % 2 === 0;
-    for (const col of right ? cols : [...cols].reverse()) {
-      const at = new Map(col.map((n) => [n, right ? pull(n, "to", "from") : pull(n, "from", "to")]));
-      col.sort((a, b) => at.get(a) - at.get(b));
-      place(col);
-    }
-  }
+  const scale = Math.min(...cols.map((col) => (height - top - 24 - gaps(col)) / col.reduce((s, n) => s + n.value, 0)));
+  for (const n of cols.flat()) n.h = Math.max(n.passing ? 0 : 2, n.value * scale);
+  for (const p of pieces) p.h = p.amount * scale;
+  level(cols, pieces, { top, bottom: height - 24, gap });
 
   const columns = cols.map((_, c) => sidePad + (c / (cols.length - 1)) * (width - sidePad * 2 - NODE_W));
-  cols.forEach((col, c) => {
-    for (const n of col) {
-      n.x = columns[c];
-      n.side = c === 0 ? "left" : !n.out || c === cols.length - 1 ? "right" : "above";
-    }
-  });
+  for (const n of cols.flat()) n.x = columns[n.c];
 
   const area = { left: sidePad, right: width - sidePad, top, bottom: height - 24 };
   const placed = new Map(chart.boxes.map((b) => [b.id, b]));
   for (const n of all) {
     n.box = placed.get(n.id) ?? PLAIN_BOX;
+    const was = n.y;
     if (n.box.at) Object.assign(n, spotAt(n, area, n.box.at));
-  }
-
-  // Stack the links on each side of a node in the order of their far ends.
-  for (const n of all) {
-    let y = n.y;
-    for (const l of links.filter((l) => l.from === n).sort((a, b) => a.to.y - b.to.y)) (l.y0 = y + (l.amount * scale) / 2), (y += l.amount * scale);
-    y = n.y;
-    for (const l of links.filter((l) => l.to === n).sort((a, b) => a.from.y - b.from.y)) (l.y1 = y + (l.amount * scale) / 2), (y += l.amount * scale);
+    n.moved = n.y - was;
   }
   for (const l of links) {
-    const x0 = l.from.x + NODE_W, x1 = l.to.x, mid = (x0 + x1) / 2;
-    l.path = `M${x0} ${l.y0}C${mid} ${l.y0} ${mid} ${l.y1} ${x1} ${l.y1}`;
-    l.width = Math.max(1, l.amount * scale);
+    // A passing band follows boxes that were moved, and stops going round a
+    // column that is no longer between them.
+    l.via.forEach((v, i) => {
+      const part = (i + 1) / (l.via.length + 1);
+      v.y = within(v.y + l.from.moved * (1 - part) + l.to.moved * part, area.top, area.bottom - v.h);
+    });
+    l.via = l.via.filter((v) => v.x >= l.from.x + NODE_W && v.x + NODE_W <= l.to.x);
   }
-  const total = all.filter((n) => !n.in).reduce((s, n) => s + n.out, 0);
+
+  // Stack the bands on each side of a box in the order of where they go next.
+  const centre = (n) => n.y + n.h / 2;
+  const next = (l) => l.via[0] ?? l.to;
+  const last = (l) => l.via.at(-1) ?? l.from;
+  for (const n of all) {
+    let y = n.y;
+    for (const l of links.filter((l) => l.from === n).sort((a, b) => centre(next(a)) - centre(next(b)))) (l.y0 = y), (y += l.amount * scale);
+    y = n.y;
+    for (const l of links.filter((l) => l.to === n).sort((a, b) => centre(last(a)) - centre(last(b)))) (l.y1 = y), (y += l.amount * scale);
+  }
+  for (const l of links) l.path = ribbon(l, l.amount * scale);
   return { nodes: all, links, columns, area, total, least, height, width, nodeWidth: NODE_W };
+}
+
+/** The outline of a band. Drawn as an area, because a thick line bulges over its
+ *  neighbours where it is steep. */
+function ribbon(l, h) {
+  const stops = [{ x: l.from.x, y: l.y0 }, ...l.via, { x: l.to.x, y: l.y1 }];
+  const thick = Math.max(1, h);
+  const top = [], back = [];
+  stops.slice(1).forEach((b, i) => {
+    const a = stops[i];
+    const x0 = a.x + NODE_W, x1 = b.x, mid = (x0 + x1) / 2;
+    top.push(`${i ? "L" : "M"}${x0} ${a.y}C${mid} ${a.y} ${mid} ${b.y} ${x1} ${b.y}`);
+    back.unshift(`L${x1} ${b.y + thick}C${mid} ${b.y + thick} ${mid} ${a.y + thick} ${x0} ${a.y + thick}`);
+  });
+  return `${top.join("")}${back.join("")}Z`;
 }
 
 const within = (v, lo, hi) => Math.max(lo, Math.min(v, Math.max(lo, hi)));

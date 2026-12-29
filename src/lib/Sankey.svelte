@@ -114,7 +114,7 @@
       onpointerdown={() => edit?.onSelect(null)}>
       {#each plan.links as l (l.id)}
         {@const b = band(l)}
-        <path class="flow {b.kind}" class:dim={!lit(l)} style:stroke={b.colour || null} d={l.path} stroke-width={l.width} role="presentation"
+        <path class="flow {b.kind}" class:dim={!lit(l)} style:fill={b.colour || null} d={l.path} role="presentation"
           onpointerenter={() => (hover = l.id)} onpointerleave={() => (hover = null)}>
           <title>{l.from.name} to {l.to.name}: {money(l.amount, cur)} a month</title>
         </path>

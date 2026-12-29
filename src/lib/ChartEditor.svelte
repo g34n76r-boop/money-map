@@ -58,8 +58,8 @@
   <div class="chart-tools">
     <label class="inline">Ends
       <select value={chart.ends} onchange={set("ends")}>
+        <option value="near">Next stage</option>
         <option value="right">Far right</option>
-        <option value="near">Next to source</option>
       </select>
     </label>
     <label class="inline">Bands

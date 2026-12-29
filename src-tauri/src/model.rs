@@ -192,8 +192,8 @@ pub struct Flow {
 pub struct CashflowChart {
     /// In pixels, or 0 for the app to choose.
     pub height: u32,
-    /// Where money stops: "right" for the last column, or "near" for one
-    /// column after what feeds it.
+    /// Where money stops: "near" for one column after what feeds it, or
+    /// "right" for the last column.
     pub ends: String,
     /// What colours the bands: "kind", "from", "to" or "plain".
     pub links: String,
@@ -208,7 +208,7 @@ impl Default for CashflowChart {
     fn default() -> Self {
         Self {
             height: 0,
-            ends: "right".into(),
+            ends: "near".into(),
             links: "kind".into(),
             values: "amount".into(),
             label_size: 14,

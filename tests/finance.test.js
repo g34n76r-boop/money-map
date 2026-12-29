@@ -104,7 +104,9 @@ test("sankey layout balances and stays in bounds", () => {
   });
   const l = layout(v, 800);
   const by = Object.fromEntries(l.nodes.map((n) => [n.id, n]));
-  assert.deepEqual([by.pay.col, by.a.col, by.b.col, by.c.col, by.rent.col], [0, 1, 2, 3, 3]);
+  assert.deepEqual([by.pay.col, by.a.col, by.b.col, by.c.col, by.rent.col], [0, 1, 2, 3, 2]);
+  const right = layout({ ...v, cashflow_chart: { ...PLAIN_CHART, ends: "right" } }, 800);
+  assert.equal(right.nodes.find((n) => n.id === "rent").col, 3);
   for (const n of l.nodes) assert.ok(n.y >= 0 && n.y + n.h <= l.height && n.x >= 0 && n.x <= 800);
   assert.equal(planTotals(v).left, 600);
   assert.equal(layout(vault(), 800).links.length, 0);
@@ -245,9 +247,48 @@ test("moved boxes stay where they were put, and line up", () => {
   assert.equal(step({ ...rent, x: food.x - 10 }, start, "x", 20), food.x);
   assert.equal(guides(rent, start)[0].dots.length, 2);
 
-  assert.equal(find(draw({ ...PLAIN_CHART, ends: "near" }), "rent").col, 2);
   // Labels stay on the page, and a box put back to normal is forgotten.
   const label = labelSpot(rent, start, { size: 14, lines: 2, width: 80, dx: 999, dy: -999 });
   assert.ok(label.box.x + label.box.width <= 802 && label.box.y >= 0);
   assert.deepEqual(withBox(chart, "rent", PLAIN_BOX).boxes, []);
+});
+
+test("bands don't cross in a plan that can be drawn without it", () => {
+  // Pay into two accounts, one of which feeds the other, and bills from both.
+  const plan = (rows) => {
+    const names = [...new Set(rows.flatMap(([kind, from, to]) => (kind === "income" ? [from] : kind === "spending" ? [to] : [])))];
+    const accounts = [...new Set(rows.flatMap(([kind, from, to]) => (kind === "income" ? [to] : kind === "spending" ? [from] : [from, to])))];
+    return vault({
+      accounts: accounts.map((id) => account(id)),
+      categories: names.map((id) => ({ id, name: id })),
+      flows: rows.map(([kind, from, to, amount], i) => ({
+        id: String(i), kind, amount,
+        account_id: kind === "income" ? to : from,
+        category_id: kind === "income" ? from : kind === "spending" ? to : null,
+        to_account_id: kind === "transfer" ? to : null,
+      })),
+    });
+  };
+  const v = plan([
+    ["income", "Salary", "Everyday", 3355], ["income", "Freelance", "Everyday", 180], ["income", "Partner", "Joint", 2050],
+    ["transfer", "Everyday", "Joint", 1250], ["transfer", "Everyday", "Savings", 200], ["transfer", "Everyday", "ISA", 300], ["transfer", "Everyday", "Card", 300],
+    ["spending", "Joint", "Mortgage", 1153], ["spending", "Joint", "Groceries", 620], ["spending", "Joint", "Childcare", 600], ["spending", "Joint", "Council Tax", 186],
+    ["spending", "Everyday", "Car", 291], ["spending", "Everyday", "Transport", 140], ["spending", "Everyday", "Phone", 18],
+  ]);
+  for (const ends of ["near", "right"]) {
+    const l = layout({ ...v, cashflow_chart: { ...PLAIN_CHART, ends } }, 1200);
+    const scale = l.nodes[0].h / l.nodes[0].value;
+    const parts = l.links.flatMap((k) => {
+      const stops = [{ c: k.from.c, y: k.y0 }, ...k.via, { c: k.to.c, y: k.y1 }];
+      return stops.slice(1).map((to, i) => ({ c: stops[i].c, y0: stops[i].y, y1: to.y, h: k.amount * scale }));
+    });
+    // Between two columns every band has the same shape, so ones that are
+    // clear of each other at both ends are clear all the way.
+    const above = (a, b) => a.y0 + a.h <= b.y0 + 0.01 && a.y1 + a.h <= b.y1 + 0.01;
+    for (const a of parts) for (const b of parts) assert.ok(a === b || a.c !== b.c || above(a, b) || above(b, a), ends);
+    // Nor do they go over a box, or boxes over each other.
+    const items = [...l.nodes, ...l.links.flatMap((k) => k.via)];
+    for (const a of items) for (const b of items) assert.ok(a === b || a.c !== b.c || a.y + a.h <= b.y + 0.01 || b.y + b.h <= a.y + 0.01);
+    for (const n of l.nodes) assert.ok(n.y >= 0 && n.y + n.h <= l.height);
+  }
 });

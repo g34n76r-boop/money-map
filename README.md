@@ -140,6 +140,7 @@ cd src-tauri && cargo test   # data rules, encryption and saving
 | `src/` | Svelte 5 UI |
 | `src/lib/rules.json` | Account types and investment categories, read by both sides |
 | `src/lib/finance.js`, `src/lib/sankey.js` | Returns, check-in dates, chart data and layout |
+| `src/lib/arrange.js` | Orders the cashflow diagram so that its bands don't cross |
 | `src/lib/snap.js` | Lining up boxes as they are moved in the cashflow diagram |
 | `tools/make-topo.mjs` | Draws the contour background (`npm run topo`) |
 
