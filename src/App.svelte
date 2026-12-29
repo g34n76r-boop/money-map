@@ -4,6 +4,7 @@
   import { checkInStatus } from "./lib/finance.js";
   import Brand from "./lib/Brand.svelte";
   import CashflowEditor from "./lib/CashflowEditor.svelte";
+  import ChartEditor from "./lib/ChartEditor.svelte";
   import DataEntry from "./lib/DataEntry.svelte";
   import Graphics from "./lib/Graphics.svelte";
   import Intro from "./lib/Intro.svelte";
@@ -22,7 +23,8 @@
   let view = $state(null); // VaultView from the backend, or null when locked
   let intro = $state(false); // Getting Started, before a file exists
   let tab = $state("graphics");
-  let editingPlan = $state(false);
+  const CHART_HEIGHT = 440;
+  let cashflowMode = $state("view"); // or "plan" or "chart" while changing them
   let now = $state(today());
   let notice = $state("");
   let error = $state("");
@@ -57,7 +59,7 @@
 
   function open(id) {
     tab = id;
-    editingPlan = false;
+    cashflowMode = "view";
     notice = "";
     window.scrollTo(0, 0);
   }
@@ -229,12 +231,21 @@
         {:else if tab === "cashflow"}
           <div class="card-head">
             <h1>Monthly cashflow plan</h1>
-            <button onclick={() => (editingPlan = !editingPlan)}>{editingPlan ? "Done" : "Edit plan"}</button>
+            {#if cashflowMode === "view"}
+              <div class="toggles">
+                <button disabled={!view.data.flows.length} onclick={() => (cashflowMode = "chart")}>Adjust chart</button>
+                <button onclick={() => (cashflowMode = "plan")}>Edit plan</button>
+              </div>
+            {:else}
+              <button onclick={() => (cashflowMode = "view")}>Done</button>
+            {/if}
           </div>
-          {#if editingPlan}
+          {#if cashflowMode === "plan"}
             <CashflowEditor {view} onChange={changed} onError={(e) => (error = e)} />
+          {:else if cashflowMode === "chart"}
+            <ChartEditor {view} minHeight={CHART_HEIGHT} onChange={changed} onError={(e) => (error = e)} />
           {:else}
-            <section class="card"><Sankey data={view.data} minHeight={440} /></section>
+            <section class="card"><Sankey data={view.data} minHeight={view.data.cashflow_chart.height || CHART_HEIGHT} /></section>
           {/if}
         {:else if tab === "schedule"}
           <ScheduleEditor {view} onChange={changed} onError={(e) => (error = e)} />

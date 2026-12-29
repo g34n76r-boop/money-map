@@ -16,6 +16,7 @@ export const api = {
   deleteAccount: (id) => invoke("delete_account", { id }),
   reorderAccounts: (ids) => invoke("reorder_accounts", { ids }),
   upsertFlow: (flow) => invoke("upsert_flow", { flow }),
+  saveCashflowChart: (chart) => invoke("save_cashflow_chart", { chart }),
   deleteFlow: (id) => invoke("delete_flow", { id }),
   upsertScheduleItem: (item) => invoke("upsert_schedule_item", { item }),
   deleteScheduleItem: (id) => invoke("delete_schedule_item", { id }),
