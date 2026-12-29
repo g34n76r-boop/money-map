@@ -1,0 +1,78 @@
+// The picture under the tabs, one for each tab. All are original drawings in shades of the
+// text colour, 206 by 264. TabPicture.svelte draws them.
+//
+// A scene is a list of layers from back to front, and each layer hides what is behind it.
+//   on, cut  shapes to paint, and to leave out: a filled path, or { l: path, w: width } for a line
+//   a, b     how strong the colour is at y1 and at y2, with an even fade between them
+//   over     a second tone on the layers behind, which hides nothing
+//   clip     paint only inside this path
+const flat = (a) => ({ a, b: a });
+const dot = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0z`;
+const point = (x, y, r, degrees) => `${(x + r * Math.cos(degrees * Math.PI / 180)).toFixed(1)} ${(y + r * Math.sin(degrees * Math.PI / 180)).toFixed(1)}`;
+
+const cog = (x, y, r, teeth) => {
+  const step = 360 / teeth;
+  const tooth = (i) => [[1, -.3], [1.2, -.17], [1.2, .17], [1, .3]].map(([k, part]) => point(x, y, r * k, (i + part) * step)).join("L");
+  return `M${Array.from({ length: teeth }, (_, i) => tooth(i)).join("L")}z`;
+};
+
+const pine = (x, y, h) => {
+  const w = h * .34, n = (v) => +v.toFixed(2);
+  return `M${x} ${y}l${n(w * .62)} ${n(h * .36)}h${n(-w * .24)}l${n(w * .44)} ${n(h * .3)}h${n(-w * .26)}l${n(w * .44)} ${n(h * .26)}H${x + 1.6}v${n(h * .08)}h-3.2v${n(-h * .08)}H${n(x - w)}`
+    + `l${n(w * .44)} ${n(-h * .26)}h${n(-w * .26)}l${n(w * .44)} ${n(-h * .3)}h${n(-w * .24)}z`;
+};
+
+const HILL = "M-130 264 47 89q7-7 14 0l14 13L110 46q6-9 13 0L336 264z";
+const peaks = { on: ["M-20 118 17 72q5-6 10 0L62 112 92 110 142 92 170 63q5-6 10 0L240 122V264H-20z"], a: .24 };
+const hills = { on: ["M-10 112C18 84 44 82 74 100S142 78 170 82 206 98 216 104V264H-10z"], a: .24, y1: 70 };
+
+const mountain = [
+  peaks,
+  { on: [HILL], a: .34 },
+  { on: ["M116.5 40 124 70 112 92 128 124 116 160 134 200 126 264H340V40zM54 82 58 100 52 112 63 124 75 102 62 86z"], over: true, clip: HILL, a: .34 },
+  { on: [{ l: "M116.5 41V20", w: 1.5 }, "M115.75 20c3.500-2.700 6.200-2.700 8.550-.6s4.800 1.800 7.200.3l.75.4v7.800c-2.800 1.950-5.500 1.950-8.400 0s-4.350-1.800-7.350 0z"], ...flat(1) },
+];
+
+const LAND = "M-10 154C30 122 70 130 106 146S176 124 216 138V264H-10z";
+const sun = [
+  { on: [203, 219, 235, 251, 267, 283, 304, 325].map((at, i) => dot(...point(103, 122, 94, at).split(" ").map(Number), i === 6 ? 14 : 3.4)), ...flat(.9) },
+  hills,
+  { on: [LAND], a: .4, y1: 126 },
+  { on: ["M46 120 66 150 52 172 78 204 70 264H140C150 210 116 170 106 146z"], over: true, clip: LAND, a: .24, y1: 126 },
+];
+
+const BAG = "M44 88H128L138 226H34z";
+const bags = [
+  hills,
+  { on: [BAG], a: .5, b: .2, y1: 88, y2: 226 },
+  { on: ["M92 80 100 114 86 138 102 172 92 230H150V80z"], over: true, clip: BAG, a: .3, b: .1, y1: 88, y2: 226 },
+  { on: [{ l: "M66 104V74a20 20 0 0 1 40 0V104", w: 4 }, dot(66, 104, 3.5), dot(106, 104, 3.5)], ...flat(.95) },
+  { on: ["M112 140H172L180 232H104z"], a: .75, b: .35, y1: 140, y2: 232 },
+  { on: [{ l: "M128 153V132a14 14 0 0 1 28 0V153", w: 3.5 }, dot(128, 153, 3), dot(156, 153, 3)], ...flat(1) },
+  { on: ["M-10 210C50 198 150 198 216 210V264H-10z"], a: .42, y1: 196 },
+];
+
+const RIDGE = "M-20 112 30 58q5-6 10 0L74 92 118 30q6-8 12 0L230 140V264H-20z";
+const cabin = [
+  { on: [RIDGE], a: .24, y1: 28 },
+  { on: ["M124 26 134 56 120 74 138 104 130 160H230V26z"], over: true, clip: RIDGE, a: .16, y1: 28 },
+  { on: [pine(8, 96, 90), pine(36, 112, 72), pine(62, 104, 80), pine(146, 106, 78), pine(172, 96, 90), pine(200, 108, 80), "M-10 178H216V216H-10z"], a: .44, b: .3, y1: 90, y2: 190 },
+  { on: [{ l: "M116 122c-8-10 10-16 2-26s10-16 4-26", w: 4 }], a: .12, b: .6, y1: 70, y2: 122 },
+  { on: ["M112 122h8v18h-8z"], ...flat(.8) },
+  { on: ["M82 148 104 128 126 148V190H82z"], cut: ["M88 154h10v10H88zM106 182v-24h11v24z"], ...flat(.65) },
+  { on: [{ l: "M75 153 104 125 133 153", w: 4.5 }], ...flat(1) },
+  { on: [pine(24, 144, 74), pine(184, 140, 78)], a: .7, b: .45, y1: 140, y2: 214 },
+  { on: ["M-10 200C40 182 76 176 108 176S180 188 216 204V264H-10z"], a: .42, y1: 166 },
+];
+
+const BIG = cog(74, 104, 44, 12), GROUND = "M-10 150C30 122 70 130 106 146S176 118 216 134V264H-10z";
+const cogs = [
+  { on: [BIG], cut: [dot(74, 104, 17)], ...flat(.6) },
+  { on: ["M74 40 88 74 74 87a17 17 0 0 1 0 34L88 170H150V40z"], over: true, clip: BIG, ...flat(.18) },
+  { on: [cog(150, 72, 27, 9)], cut: [dot(150, 72, 10)], ...flat(.9) },
+  { on: [GROUND], a: .42, y1: 124 },
+  { on: ["M106 130 98 170 116 200 104 264H216V110z"], over: true, clip: GROUND, a: .28, y1: 124 },
+];
+
+// Tabs without a picture of their own show the mountain.
+export const SCENES = { graphics: mountain, schedule: sun, spending: bags, mortgage: cabin, settings: cogs };

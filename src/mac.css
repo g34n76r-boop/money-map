@@ -154,8 +154,8 @@ main { padding: 6px 22px 26px; }
 .two td { padding-right: 9px; }
 .side-file .brand-logo, .cover .brand-logo { outline: .5px solid var(--edge); outline-offset: -.5px; } .side-file .brand-logo { border-radius: 6px; }
 
-/* The mountain under the tabs. It loses its lower part when there is less room,
+/* The picture under the tabs. It loses its lower part when there is less room,
    and goes when the window is short. */
-.mountain { flex: 0 1 264px; min-height: 0; margin: auto -10px 0; opacity: .2; -webkit-mask: linear-gradient(#000 94%, transparent); mask: linear-gradient(#000 94%, transparent); }
-.mountain + .side-foot { margin-top: 0; padding-top: 12px; }
-@media (max-height: 560px) { .mountain { display: none; } .mountain + .side-foot { margin-top: auto; } }
+.tab-picture { flex: 0 1 264px; min-height: 0; margin: auto -10px 0; opacity: .2; -webkit-mask: linear-gradient(#000 94%, transparent); mask: linear-gradient(#000 94%, transparent); }
+.tab-picture + .side-foot { margin-top: 0; padding-top: 12px; }
+@media (max-height: 560px) { .tab-picture { display: none; } .tab-picture + .side-foot { margin-top: auto; } }
