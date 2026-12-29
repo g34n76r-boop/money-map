@@ -25,9 +25,6 @@
     offline: "M3 3l18 18M2.500 9.500A14 14 0 0 1 8 6.200M11.500 5.500a14 14 0 0 1 10 4M6 13a9 9 0 0 1 5-2.500M15.500 11.500A9 9 0 0 1 18 13M9.500 16.500a4 4 0 0 1 5 0M12 19.500h.01",
     sun: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M18.700 5.300l-1.400 1.400M6.700 17.300l-1.400 1.400",
     moon: "M20 14.200A8.500 8.500 0 1 1 9.800 4a7 7 0 0 0 10.200 10.200",
-    history: "M4 5v4.500h4.500M4.300 9.500A8.500 8.500 0 1 1 3.500 13M12 7.500V12l3 2",
-    map: "M3.500 6.500 9 4l6 2.500L20.500 4v13.500L15 20l-6-2.500L3.500 20zM9 4v13.500M15 6.500V20",
-    signpost: "M12 3.500v17M3.500 12h17",
     file: "M6 3.500h8l4.500 4.500v12.500H6zM14 3.500V8h4.500",
     dashboard: "M5 13.500v6M10 9v10.500M15 12v7.500M20 5v14.500",
     flow: "M3 6c9 0 9 0 18 0M3 6c8 0 8 12 18 12M3 6c9 0 9 6 18 6",
@@ -38,6 +35,17 @@
     backup: "M4 5h16v4H4zM5.500 9v10.500h13V9M10 12.500h4",
     back: "M14.500 5 8 12l6.500 7", up: "M5.500 15 12 8.500l6.500 6.500", down: "M5.500 9l6.500 6.500L18.500 9",
   };
+  // The chosen icons for the title page buttons, which are solid. Shapes in a list
+  // are drawn separately, because where they overlap would be cut out of one.
+  const SOLID = {
+    history: ["M12 3a9 9 0 1 1-8.480 6h2.140A7 7 0 1 0 12 5z", "M.8 10.200h7.600L4.200 4.400z", "M11 7.500h2v4.700l3.400 2-1 1.700L11 13.300z"],
+    map: "M2 5l6-2.500 8 3L22 3v16l-6 2.500-8-3L2 21zM4 6.400v11.600l3-1.200V5.200zM9 5v11.700l6 2.200V7.300zM17 7.200v11.700l3-1.200V6z",
+    signpost: ["M11 2h2v20h-2z", "M4 4h13l3 2.500L17 9H4z", "M20 11H7l-3 2.500L7 16h13z"],
+  };
 </script>
 
-<svg class="symbol" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"><path d={PATHS[name] ?? PATHS.other} /></svg>
+{#if SOLID[name]}
+  <svg class="symbol" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">{#each [SOLID[name]].flat() as d}<path fill="currentColor" fill-rule="evenodd" {d} />{/each}</svg>
+{:else}
+  <svg class="symbol" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"><path d={PATHS[name] ?? PATHS.other} /></svg>
+{/if}
