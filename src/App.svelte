@@ -242,6 +242,7 @@
         {#if extras.length}<h2>Calculators</h2>{/if}
         {#each extras as [id, label]}{@render place(id, label, { pension: "pension", mortgage: "property", loans: "loan" }[id])}{/each}
       </nav>
+      <div class="mountain"><Brand name="mountain" /></div>
       <div class="side-foot">
         {@render place("settings", "Settings", "gear")}
         <div class="side-file" title={view.path}><Brand name="logo" /><span><strong>{view.file_name}</strong><small>{#if saving}Saving…{:else if view.dirty}Unsaved changes{:else}Saved {when(view.data.saved_at)}{/if}</small></span></div>
