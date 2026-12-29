@@ -2,7 +2,8 @@
 // text colour, 206 by 264. TabPicture.svelte draws them.
 //
 // A scene is a list of layers from back to front, and each layer hides what is behind it.
-//   on, cut  shapes to paint, and to leave out: a filled path, or { l: path, w: width } for a line
+//   on, cut  shapes to paint, and to leave out: a filled path, or { l: path, w: width } for a line,
+//            with dash for a dashed one
 //   a, b     how strong the colour is at y1 and at y2, with an even fade between them
 //   over     a second tone on the layers behind, which hides nothing
 //   clip     paint only inside this path
@@ -30,7 +31,7 @@ const mountain = [
   peaks,
   { on: [HILL], a: .34 },
   { on: ["M116.5 40 124 70 112 92 128 124 116 160 134 200 126 264H340V40zM54 82 58 100 52 112 63 124 75 102 62 86z"], over: true, clip: HILL, a: .34 },
-  { on: [{ l: "M116.5 41V20", w: 1.5 }, "M115.75 20c3.500-2.700 6.200-2.700 8.550-.6s4.800 1.800 7.200.3l.75.4v7.800c-2.800 1.950-5.500 1.950-8.400 0s-4.350-1.800-7.350 0z"], ...flat(1) },
+  { on: [{ l: "M116.5 41V20", w: 1.5 }, "M115.75 20c3.5-2.7 6.2-2.7 8.550-.6s4.8 1.8 7.2.3l.75.4v7.8c-2.8 1.950-5.5 1.950-8.4 0s-4.350-1.8-7.350 0z"], ...flat(1) },
 ];
 
 const LAND = "M-10 154C30 122 70 130 106 146S176 124 216 138V264H-10z";
@@ -74,5 +75,29 @@ const cogs = [
   { on: ["M106 130 98 170 116 200 104 264H216V110z"], over: true, clip: GROUND, a: .28, y1: 124 },
 ];
 
+const ISLAND = "M-10 214C24 206 44 182 72 176S130 172 146 186 190 212 216 216V264H-10z";
+const lighthouse = [
+  { on: ["M92 62L-10 34V92zM114 62L216 34V92z"], ...flat(.16) },
+  { on: ["M-10 150H216V264H-10z"], a: .28, y1: 150 },
+  { on: [{ l: "M14 164h28M30 178h18M170 160h24M176 176h16", w: 2 }], over: true, ...flat(.4) },
+  { on: ["M88 78H118L126 184H80z"], a: .5, b: .45, y1: 78, y2: 184 },
+  { on: ["M86.5 98H119.5L121.5 122H84.5zM83 146H123L125 170H81z"], over: true, ...flat(.55) },
+  { on: ["M103 78H118L126 184H103z"], over: true, ...flat(.22) },
+  { on: ["M92 52H114V74H92z"], cut: ["M97 56h12v13H97z"], ...flat(.8) },
+  { on: ["M82 73H124V79H82zM88 53L103 38 118 53z", { l: "M103 38V30", w: 2 }], ...flat(1) },
+  { on: [ISLAND], a: .5, y1: 170 },
+  { on: ["M110 166 120 190 106 206 122 226 112 264H216V166z"], over: true, clip: ISLAND, a: .28, y1: 170 },
+];
+
+const ropeBridge = [
+  peaks,
+  { on: ["M-10 170C50 156 150 156 216 170V264H-10z"], a: .2, y1: 156 },
+  { on: ["M-10 96 22 88 56 94 52 130 62 160 48 200 56 264H-10zM216 88 184 82 150 94 156 126 144 158 158 198 150 264H216z"], a: .5, y1: 80 },
+  { on: ["M36 84 56 94 52 130 62 160 48 200 56 264H30L36 200 26 160 40 126zM190 76 216 88V264H180L190 198 176 160 188 124z"], over: true, a: .26, y1: 80 },
+  { on: [{ l: "M54 72C80 92 126 92 152 72", w: 2 }, { l: "M66 80V104M80 85V110M94 88V112M108 88V112M122 86V110M138 80V104", w: 1.6 }], ...flat(.75) },
+  { on: [{ l: "M54 96C80 116 126 116 152 96", w: 5, dash: "5 3" }, { l: "M54 98V68M152 98V68", w: 4 }], ...flat(1) },
+  { on: [{ l: "M176 86V65", w: 1.8 }, "M176 65c3-1.8 5.4-1.8 7.8 0s4.8 1.8 7.2.3v7.8c-2.4 1.5-4.8 1.5-7.2-.3s-4.8-1.8-7.8 0z"], ...flat(1) },
+];
+
 // Tabs without a picture of their own show the mountain.
-export const SCENES = { graphics: mountain, schedule: sun, spending: bags, mortgage: cabin, settings: cogs };
+export const SCENES = { graphics: mountain, schedule: sun, spending: bags, pension: lighthouse, mortgage: cabin, loans: ropeBridge, settings: cogs };

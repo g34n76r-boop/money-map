@@ -7,7 +7,7 @@
 </script>
 
 {#snippet shape(s, colour)}
-  {#if s.l}<path fill="none" stroke={colour} stroke-width={s.w} stroke-linecap="round" stroke-linejoin="round" d={s.l} />{:else}<path fill={colour} d={s} />{/if}
+  {#if s.l}<path fill="none" stroke={colour} stroke-width={s.w} stroke-dasharray={s.dash} stroke-linecap={s.dash ? "butt" : "round"} stroke-linejoin="round" d={s.l} />{:else}<path fill={colour} d={s} />{/if}
 {/snippet}
 
 <!-- In a short window the bottom is cut off, never the top. -->
