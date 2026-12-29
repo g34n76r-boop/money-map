@@ -11,7 +11,7 @@
 {/snippet}
 
 <!-- In a short window the bottom is cut off, never the top. -->
-<svg class="tab-picture" viewBox="0 0 206 264" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
+<svg class="tab-picture" data-tab={tab} viewBox="0 0 206 264" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
   {#each scene as { on, cut = [], a, b = 0, y1 = 42, y2 = 262, clip }, i}
     <linearGradient id="picture-fade-{i}" x1="0" {y1} x2="0" {y2} gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="currentColor" stop-opacity={a} /><stop offset="1" stop-color="currentColor" stop-opacity={b} /></linearGradient>
     <mask id="picture-mask-{i}" maskUnits="userSpaceOnUse" x="0" y="0" width="206" height="264">

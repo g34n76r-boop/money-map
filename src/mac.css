@@ -157,5 +157,6 @@ main { padding: 6px 22px 26px; }
 /* The picture under the tabs. It loses its lower part when there is less room,
    and goes when the window is short. */
 .tab-picture { flex: 0 1 264px; min-height: 0; margin: auto -10px 0; opacity: .2; -webkit-mask: linear-gradient(#000 94%, transparent); mask: linear-gradient(#000 94%, transparent); }
+.tab-picture:is([data-tab="cashflow"], [data-tab="pension"], [data-tab="settings"]) { opacity: .15; } /* the busier ones are fainter */
 .tab-picture + .side-foot { margin-top: 0; padding-top: 12px; }
 @media (max-height: 560px) { .tab-picture { display: none; } .tab-picture + .side-foot { margin-top: auto; } }
