@@ -3,6 +3,8 @@
   // years or ages and y in pence.
   import { money, moneyShort } from "../api.js";
   import { ticksTo } from "./finance.js";
+  import Key from "./Key.svelte";
+  import ResetKey from "./ResetKey.svelte";
   import Tip from "./Tip.svelte";
   import YAxis from "./YAxis.svelte";
 
@@ -57,8 +59,9 @@
         {#each series as s (s.id)}<span><i class="key series-line {s.id}"></i>{s.name} <b>{money(Math.round(at(s, hover)))}</b></span>{/each}
       </Tip>
     {/if}
-    {#if series.length > 1}
-      <ul class="legend">{#each series as s (s.id)}<li><i class="key series-line {s.id}"></i>{s.name}</li>{/each}</ul>
-    {/if}
+    <ul class="legend">
+      {#each series as s (s.id)}<li><Key id={s.id}>{s.name}</Key></li>{/each}
+      <ResetKey ids={series.map((s) => s.id)} />
+    </ul>
   {/if}
 </div>

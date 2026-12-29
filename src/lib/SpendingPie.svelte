@@ -1,8 +1,10 @@
 <script>
   // Share of non-essential spending by category.
   import { money } from "../api.js";
-  import { pieColour } from "./colours.js";
+  import { pieBase, pieColour } from "./colours.js";
   import { spendingByCategory } from "./finance.js";
+  import Key from "./Key.svelte";
+  import ResetKey from "./ResetKey.svelte";
 
   let { data, today } = $props();
 
@@ -54,10 +56,11 @@
     <table class="plain key-table">
       <tbody>
         {#each spent.rows as r (r.id)}
-          <tr><td><i class="key cat" style:--slice={pieColour(r)}></i>{r.name}</td><td class="num">{money(r.amount, cur)}</td><td class="num muted">{percent(r)}</td></tr>
+          <tr><td><Key id="pie-{r.id}" base={pieBase(r)}>{r.name}</Key></td><td class="num">{money(r.amount, cur)}</td><td class="num muted">{percent(r)}</td></tr>
         {/each}
         <tr><td><strong>Total</strong></td><td class="num"><strong>{money(spent.total, cur)}</strong></td><td></td></tr>
       </tbody>
     </table>
+    <ResetKey ids={spent.rows.map((r) => `pie-${r.id}`)} />
   {/if}
 </div>

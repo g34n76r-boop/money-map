@@ -4,7 +4,9 @@
   import { api, attempt, money, niceDate, plural, today } from "../api.js";
   import { activeAccounts, valueAt } from "./finance.js";
   import Figure from "./Figure.svelte";
+  import Key from "./Key.svelte";
   import Lines from "./Lines.svelte";
+  import ResetKey from "./ResetKey.svelte";
   import { forecast, holdings, paidIn, potCharge, potGrowth, potValue, SPREAD, statePension } from "./pension.js";
   import { FULL_STATE_PENSION, monthsBetween, statePensionDate, TAX_YEAR } from "./uk.js";
 
@@ -148,8 +150,9 @@
           {#each held.parts as p (p.id)}<i class="hold-{p.id}" style:flex-grow={p.value / held.total}></i>{/each}
         </div>
         <table class="plain key-table"><tbody>
-          {#each held.parts as p (p.id)}<tr><td><i class="key series hold-{p.id}"></i>{p.name}</td><td class="num">{round(p.value)}</td><td class="num">{Math.round((p.value / held.total) * 100)}%</td></tr>{/each}
+          {#each held.parts as p (p.id)}<tr><td><Key id="hold-{p.id}">{p.name}</Key></td><td class="num">{round(p.value)}</td><td class="num">{Math.round((p.value / held.total) * 100)}%</td></tr>{/each}
         </tbody></table>
+        <ResetKey ids={held.parts.map((p) => `hold-${p.id}`)} />
         <p class="muted small">Fund charges come to about {round(held.charge)} this year.</p>
       {:else}<p class="empty">Add what your pensions are worth to see this.</p>{/if}
     </section>

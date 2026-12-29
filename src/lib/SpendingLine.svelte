@@ -2,6 +2,8 @@
   // Non-essential spending each month against the target zone.
   import { money, moneyShort } from "../api.js";
   import { monthLabel, spendingByMonth, ticksTo } from "./finance.js";
+  import Key from "./Key.svelte";
+  import ResetKey from "./ResetKey.svelte";
   import TargetNote from "./TargetNote.svelte";
   import Tip from "./Tip.svelte";
   import YAxis from "./YAxis.svelte";
@@ -59,11 +61,12 @@
       </Tip>
     {/if}
     <ul class="legend">
-      <li><i class="key trend-key"></i>Spent in the month</li>
+      <li><Key id="line-spent">Spent in the month</Key></li>
       {#if target}
-        <li><i class="key zone-key"></i>Target zone, under {money(target, cur)}</li>
-        {#if rows.some(over)}<li><i class="key over-key"></i>Over target</li>{/if}
+        <li><Key id="line-target" shape="zone-key">Target zone, under {money(target, cur)}</Key></li>
+        {#if rows.some(over)}<li><Key id="line-over">Over target</Key></li>{/if}
       {/if}
+      <ResetKey ids={["line-spent", "line-target", "line-over"]} />
     </ul>
   {/if}
 </div>

@@ -1,8 +1,10 @@
 <script>
   // What you own by type over time, stacked, as areas or columns.
   import { money, moneyShort } from "../api.js";
-  import { assetColour } from "./colours.js";
+  import { assetBase, assetColour } from "./colours.js";
   import { diversification, monthLabel, ticksTo } from "./finance.js";
+  import Key from "./Key.svelte";
+  import ResetKey from "./ResetKey.svelte";
   import Tip from "./Tip.svelte";
   import YAxis from "./YAxis.svelte";
 
@@ -103,8 +105,9 @@
     {/if}
     <ul class="legend">
       {#each chart.groups as { id: g, name } (g)}
-        <li><i class="key cat" style:--slice={assetColour(data, g)}></i>{name} <span class="muted">{latest.total ? Math.round(((latest.values[g] ?? 0) / latest.total) * 100) : 0}%</span></li>
+        <li><Key id="own-{g}" base={assetBase(data, g)}>{name} <span class="muted">{latest.total ? Math.round(((latest.values[g] ?? 0) / latest.total) * 100) : 0}%</span></Key></li>
       {/each}
+      <ResetKey ids={chart.groups.map((g) => `own-${g.id}`)} />
     </ul>
   {/if}
 </div>

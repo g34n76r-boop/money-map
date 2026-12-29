@@ -113,7 +113,7 @@
 
   <div class="chart-tools below">
     <button disabled={!chart.boxes.some(moved)} onclick={() => resetBoxes(HOME)}>Reset layout</button>
-    <button disabled={!chart.boxes.some((b) => b.colour)} onclick={() => resetBoxes({ colour: "" })}>Reset colours</button>
+    <button disabled={!chart.boxes.some((b) => b.colour)} onclick={() => resetBoxes({ colour: "" })}>Reset box colours</button>
     <button disabled={JSON.stringify(chart) === JSON.stringify({ ...PLAIN_CHART })} onclick={() => change(PLAIN_CHART)}>Reset everything</button>
   </div>
 </section>

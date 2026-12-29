@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { assetColour, chartColours, withColour } from "../src/lib/colours.js";
+import { readdirSync, readFileSync } from "node:fs";
+import { assetBase, assetColour, BASES, hexToHsv, hsvToHex, parseHex, pieBase, pieColour, withColour, withoutColours } from "../src/lib/colours.js";
 import * as f from "../src/lib/finance.js";
 import { labelSpot, layout, placeOf, planTotals, PLAIN_BOX, PLAIN_CHART, withBox } from "../src/lib/sankey.js";
 import { guides, snap, step } from "../src/lib/snap.js";
@@ -142,27 +142,41 @@ test("non-essential spending by category and month", () => {
 });
 
 test("chart colours can be changed one at a time", () => {
-  const cats = (n) => ({ settings: settings(), categories: [{ id: "g", name: "Rent", kind: "expense" }, ...Array.from({ length: n }, (_, i) => ({ id: `c${i}`, name: `C${i}`, kind: "treat" }))] });
-  const pie = (n) => chartColours(cats(n)).find((c) => c.chart === "Spending by category")?.items.map((i) => i.key);
-  assert.equal(pie(0), undefined);
-  assert.deepEqual(pie(2), ["pie-c0", "pie-c1"]);
-  assert.equal(pie(9).at(-1), "pie-other");
-  const keys = chartColours(cats(9)).flatMap((c) => c.items.map((i) => i.key));
-  assert.equal(new Set(keys).size, keys.length);
-
   const one = withColour([], "own-cash", "#111111");
   const two = withColour(withColour(one, "flow-in", "#222222"), "own-cash", "#333333");
   assert.deepEqual(two, [{ key: "flow-in", colour: "#222222" }, { key: "own-cash", colour: "#333333" }]);
-  assert.deepEqual(withColour(two, "own-cash", null), [{ key: "flow-in", colour: "#222222" }]);
+  assert.deepEqual(withoutColours(two, ["own-cash", "own-funds"]), [{ key: "flow-in", colour: "#222222" }]);
+  assert.equal(pieColour({ id: "c1", slot: 1 }), "var(--c-pie-c1, var(--g-savings))");
+  assert.equal(pieColour({ id: "other", slot: "other" }), "var(--c-pie-other, var(--g-other))");
+});
+
+test("colours survive the picker's sliders", () => {
+  for (const c of ["#000000", "#ffffff", "#ff0000", "#00ff00", "#0000ff", "#0b7fc2", "#c08200", "#8b918d"]) {
+    const back = hsvToHex(...hexToHsv(c));
+    for (const i of [1, 3, 5]) assert.ok(Math.abs(parseInt(back.slice(i, i + 2), 16) - parseInt(c.slice(i, i + 2), 16)) <= 3, `${c} became ${back}`);
+  }
+  assert.equal(hsvToHex(300, 100, 80), "#cc00cc");
+  assert.equal(parseHex(" CC00cc "), "#cc00cc");
+  assert.equal(parseHex("#cc0"), null);
 });
 
 test("every chart colour on offer is used by the stylesheet", () => {
   const css = readFileSync(new URL("../src/app.css", import.meta.url), "utf8");
-  for (const { key, base } of chartColours({ settings: settings(), categories: [] }).flatMap((c) => c.items)) {
-    // What you own sets its colours on each slice instead.
-    if (!key.startsWith("own-")) assert.ok(css.includes(`var(--c-${key}, var(${base}))`), key);
+  for (const [id, base] of Object.entries(BASES)) assert.ok(css.includes(`var(--c-${id}, var(${base}))`), id);
+  const slots = Array.from({ length: f.SLOTS }, (_, slot) => pieBase({ slot }));
+  assert.equal(new Set(slots).size, f.SLOTS);
+  const data = vault({ categories: [{ id: "own1", name: "Rainy day", kind: "asset" }] });
+  const assets = f.assetCategories(data).map((c) => assetBase(data, c.id));
+  for (const base of new Set([...Object.values(BASES), ...slots, ...assets, pieBase({ slot: "other" })])) {
     assert.equal(css.split(`${base}: #`).length, 3, `${base} in light and dark`);
   }
+});
+
+test("every key entry in the charts has a colour to start from", () => {
+  const dir = new URL("../src/lib/", import.meta.url);
+  const ids = readdirSync(dir).filter((n) => n.endsWith(".svelte")).flatMap((n) => [...readFileSync(new URL(n, dir), "utf8").matchAll(/<Key id="([\w-]+)"/g)].map((m) => m[1]));
+  assert.ok(ids.length >= 10);
+  for (const id of ids) assert.ok(BASES[id], id);
 });
 
 test("accounts follow their investment category", () => {

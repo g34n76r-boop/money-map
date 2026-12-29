@@ -1,6 +1,7 @@
 <script>
-  import { onMount, tick } from "svelte";
-  import { api, when, errText, plural, today } from "./api.js";
+  import { onMount, setContext, tick } from "svelte";
+  import { api, attempt, when, errText, plural, today } from "./api.js";
+  import { withColour, withoutColours } from "./lib/colours.js";
   import { checkInStatus } from "./lib/finance.js";
   import Brand from "./lib/Brand.svelte";
   import CashflowEditor from "./lib/CashflowEditor.svelte";
@@ -105,6 +106,7 @@
 
   function wipe(msg) {
     view = null;
+    trying = null;
     notice = msg;
     error = "";
   }
@@ -118,10 +120,29 @@
     }
   }
 
-  // Colours chosen in Settings; they go when the file is locked.
+  // Colours chosen from the charts' keys. `trying` is the one showing in an open
+  // colour picker, before it is saved.
+  let trying = $state(null);
+  const chosen = $derived(view?.data.settings.chart_colours ?? []);
+  const chosenColours = $derived(new Map(chosen.map((c) => [c.key, c.colour])));
+  async function saveColours(chart_colours) {
+    const settled = trying;
+    await attempt(() => api.updateSettings({ ...view.data.settings, chart_colours }), changed, (e) => (error = e));
+    if (trying === settled) trying = null; // unless the slider has moved again
+  }
+  setContext("colours", {
+    get chosen() {
+      return chosenColours;
+    },
+    preview: (key, colour) => (trying = { key, colour }),
+    save: (key, colour) => saveColours(withColour(chosen, key, colour)),
+    reset: (keys) => saveColours(withoutColours(chosen, keys)),
+  });
+
+  // They go when the file is locked.
   $effect(() => {
     const root = document.documentElement.style;
-    const list = view?.data.settings.chart_colours ?? [];
+    const list = !view ? [] : trying ? withColour(chosen, trying.key, trying.colour) : chosen;
     for (const c of list) root.setProperty(`--c-${c.key}`, c.colour);
     return () => list.forEach((c) => root.removeProperty(`--c-${c.key}`));
   });

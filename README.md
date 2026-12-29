@@ -155,8 +155,9 @@ one in Settings. The app icon is one design for both:
 Investment and spending categories can be renamed, added and removed in Settings;
 removing one that is in use moves its accounts or expenses to another.
 
-Every chart colour can be changed there too. `src/lib/colours.js` lists them, and
-the choices are kept in the encrypted file.
+Click a coloured box in any chart's key to change that colour while you look at
+the chart. `src/lib/colours.js` holds the starting colours, and the choices are
+kept in the encrypted file.
 
 The style is inspired by printed walking maps. The symbols are original, and the
 background is an invented landscape drawn by a script, so no Ordnance Survey

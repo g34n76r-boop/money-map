@@ -86,22 +86,15 @@ function path(pts) {
 }
 
 const top = Math.max(...z.flat());
-let thin = "", thick = "", marks = "";
+let thin = "", thick = "";
 for (let level = INTERVAL; level < top; level += INTERVAL)
   for (const line of contour(level)) {
-    if (level % (INTERVAL * 5) === 0) {
-      thick += path(line);
-      if (line.length > 60) {
-        const k = Math.floor(line.length / 2), [x, y] = line[k], [x2, y2] = line[k + 3];
-        let deg = (Math.atan2(y2 - y, x2 - x) * 180) / Math.PI;
-        if (Math.abs(deg) > 90) deg += 180;
-        marks += `<text transform="translate(${Math.round(x)} ${Math.round(y)}) rotate(${Math.round(deg)})" dy="4">${level}</text>`;
-      }
-    } else thin += path(line);
+    if (level % (INTERVAL * 5) === 0) thick += path(line);
+    else thin += path(line);
   }
 
-for (const [name, ink, paper] of [["light", "#59625c", "#f3f2ea"], ["dark", "#a9b8b0", "#141a18"]])
+for (const [name, ink] of [["light", "#59625c"], ["dark", "#a9b8b0"]])
   writeFileSync(
     new URL(`../public/topo-${name}.svg`, import.meta.url),
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice"><g fill="none" stroke="${ink}"><path stroke-width=".7" opacity=".32" d="${thin}"/><path stroke-width="1.3" opacity=".42" d="${thick}"/></g><g font-family="sans-serif" font-size="11" text-anchor="middle" fill="${ink}" fill-opacity=".7" stroke="${paper}" stroke-width="5" paint-order="stroke">${marks}</g></svg>\n`,
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice"><g fill="none" stroke="${ink}"><path stroke-width=".7" opacity=".32" d="${thin}"/><path stroke-width="1.3" opacity=".42" d="${thick}"/></g></svg>\n`,
   );
