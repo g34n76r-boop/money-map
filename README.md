@@ -27,7 +27,7 @@ restore by copying it. Nothing is ever sent over the network.
 for each account with a row a month. Money invested is given as a total or as the
 amount since the entry before, and adding older entries never counts it twice.
 
-**Once set up**, the app has four tabs:
+**Once set up**, the app has four tabs, listed down the left:
 
 - **Dashboard**: what you own by type over time, as stacked areas or columns,
   plus net worth, the return on each investment, and non-essential spending by
@@ -57,9 +57,9 @@ them on or off:
 All are estimates, not financial advice. A pot or loan can take its value from
 the latest entry of one of your accounts.
 
-**Data entry** covers one account at a time, with account tabs along the bottom.
-The button in the top right says how long until the next entry and turns amber
-when one is overdue. For investments you enter money invested (this month, or
+**Data entry** covers one account at a time, with your accounts listed down the left.
+The line under each page's title says how long until the next entry, and the
+Enter data button in the top right turns amber when one is overdue. For investments you enter money invested (this month, or
 the total so far), anything withdrawn, and the value now:
 
     return = value now + withdrawn - invested
@@ -159,7 +159,11 @@ Click a coloured box in any chart's key to change that colour while you look at
 the chart. `src/lib/colours.js` holds the starting colours, and the choices are
 kept in the encrypted file.
 
-The style is inspired by printed walking maps. The symbols are original, and the
-background is an invented landscape drawn by a script, so no Ordnance Survey
-artwork or map data is used. The typeface is Cabin (SIL Open Font
-License, in `public/cabin-license.txt`), bundled so the app stays offline.
+The style follows macOS: a sidebar, a toolbar and grouped boxes, with black and
+white buttons. `src/mac.css` holds it, on top of the basics in `src/app.css`.
+Each tab has its own picture at the bottom of the sidebar, in `src/lib/scenes.js`.
+
+All the artwork is original. The contours on the title page are an invented
+landscape drawn by a script, so no Ordnance Survey artwork or map data is used.
+On a Mac the text is in the system typeface. Elsewhere it is Inter (SIL Open Font
+License, in `public/inter-license.txt`), bundled so the app stays offline.
