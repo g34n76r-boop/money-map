@@ -83,13 +83,13 @@
       {:else if ready}
         <div class="signposts">
           <button class="signpost" class:primary={last} disabled={!last} onclick={() => ask(last)}>
-            <span><Symbol name="pin" size={28} /><span class="words">Continue Session<small>{last ? last.name : "No file opened on this computer yet"}</small></span></span>
+            <span><Symbol name="history" size={28} /><span class="words">Continue Session<small>{last ? last.name : "No file opened on this computer yet"}</small></span></span>
           </button>
           <button class="signpost" onclick={loadFile}>
-            <span><Symbol name="folder" size={28} /><span class="words">Load from file<small>Open a money map file or restore a backup</small></span></span>
+            <span><Symbol name="map" size={28} /><span class="words">Load from file<small>Open a money map file or restore a backup</small></span></span>
           </button>
           <button class="signpost" class:primary={!last} onclick={onGetStarted}>
-            <span><Symbol name="flag" size={28} /><span class="words">Get Started<small>Set up a new money map</small></span></span>
+            <span><Symbol name="signpost" size={28} /><span class="words">Get Started<small>Set up a new money map</small></span></span>
           </button>
         </div>
         {#if error}<p class="error" role="alert">{error}</p>{/if}
