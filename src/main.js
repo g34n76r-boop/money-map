@@ -1,11 +1,7 @@
 import { mount } from "svelte";
-import "@fontsource/cabin/latin-400.css";
-import "@fontsource/cabin/latin-600.css";
-import "@fontsource/cabin/latin-700.css";
-import "@fontsource/cabin/latin-400-italic.css";
-import "@fontsource/cabin/latin-ext-400.css";
-import "@fontsource/cabin/latin-ext-600.css";
+import "@fontsource-variable/inter/wght.css";
 import "./app.css";
+import "./mac.css";
 import "./lib/theme.svelte.js";
 import App from "./App.svelte";
 

@@ -14,7 +14,7 @@
     "@tauri-apps/api": "2.13.0"
   },
   "devDependencies": {
-    "@fontsource/cabin": "6.0.0",
+    "@fontsource-variable/inter": "6.0.1",
     "@sveltejs/vite-plugin-svelte": "7.3.3",
     "@tauri-apps/cli": "2.13.1",
     "svelte": "5.61.1",

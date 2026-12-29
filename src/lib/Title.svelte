@@ -66,7 +66,9 @@
 
 <div class="title-page">
   <section class="cover">
-    <h1><Brand name="banner" alt="money map: offline, encrypted, yours" /></h1>
+    <Brand name="logo" />
+    <h1>money map</h1>
+    <p class="tagline">Offline, encrypted and yours</p>
     <div class="cover-body">
       {#if notice}<p class="note" role="status">{notice}</p>{/if}
       {#if chosen}
