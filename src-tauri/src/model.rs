@@ -27,6 +27,9 @@ pub struct Vault {
     /// The planned monthly cashflow, drawn as the Sankey diagram.
     #[serde(default)]
     pub flows: Vec<Flow>,
+    /// How the user has adjusted that diagram.
+    #[serde(default)]
+    pub cashflow_chart: CashflowChart,
     /// Dated payments in and out of the main accounts.
     #[serde(default)]
     pub schedule: Vec<ScheduleItem>,
@@ -182,6 +185,52 @@ pub struct Flow {
     pub to_account_id: Option<String>,
     /// Minor units per month, always positive.
     pub amount: i64,
+}
+
+/// Changes to the look of the cashflow diagram, which the UI draws.
+#[derive(Debug, Clone, Serialize, Deserialize, Zeroize, ZeroizeOnDrop, PartialEq)]
+pub struct CashflowChart {
+    /// In pixels, or 0 for the app to choose.
+    pub height: u32,
+    /// Where money stops: "near" for one column after what feeds it, or
+    /// "right" for the last column.
+    pub ends: String,
+    /// What colours the bands: "kind", "from", "to" or "plain".
+    pub links: String,
+    /// Figures on the labels: "amount", "percent", "both" or "none".
+    pub values: String,
+    pub label_size: u32,
+    /// Only the boxes that have been changed.
+    pub boxes: Vec<ChartBox>,
+}
+
+impl Default for CashflowChart {
+    fn default() -> Self {
+        Self {
+            height: 0,
+            ends: "near".into(),
+            links: "kind".into(),
+            values: "amount".into(),
+            label_size: 14,
+            boxes: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Zeroize, ZeroizeOnDrop, PartialEq)]
+pub struct ChartBox {
+    /// The account or category it stands for.
+    pub id: String,
+    /// Across and down, in ten-thousandths of the space it can move in. None
+    /// until it is moved.
+    pub at: Option<[u32; 2]>,
+    /// `#rrggbb`, or empty for the usual colour.
+    pub colour: String,
+    /// Side of the box the label is on, "hidden", or empty for automatic.
+    pub label: String,
+    /// How far the label was moved from there, in pixels.
+    pub dx: i32,
+    pub dy: i32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Zeroize, ZeroizeOnDrop, PartialEq)]
@@ -405,6 +454,7 @@ impl Vault {
                 cat("Other", "expense"),
             ],
             flows: Vec::new(),
+            cashflow_chart: CashflowChart::default(),
             schedule: Vec::new(),
             entries: Vec::new(),
             expenses: Vec::new(),
@@ -520,6 +570,7 @@ impl Vault {
             .retain(|f| f.account_id != id && f.to_account_id.as_deref() != Some(id));
         self.schedule.retain(|s| s.account_id != id);
         self.accounts.retain(|a| a.id != id);
+        self.cashflow_chart.boxes.retain(|b| b.id != id);
         // The calculators fall back to the figure saved with the link.
         for p in self.pension.iter_mut().flat_map(|p| &mut p.pots) {
             if p.account_id == id {
@@ -723,6 +774,38 @@ impl Vault {
 
     pub fn delete_flow(&mut self, id: &str) {
         self.flows.retain(|f| f.id != id);
+    }
+
+    pub fn save_cashflow_chart(&mut self, mut c: CashflowChart) -> Result<(), String> {
+        if c.height != 0 && !(200..=2000).contains(&c.height) {
+            return Err("Choose a chart height between 200 and 2000".into());
+        }
+        if !(10..=20).contains(&c.label_size) {
+            return Err("Choose a label size between 10 and 20".into());
+        }
+        if !["right", "near"].contains(&c.ends.as_str())
+            || !["kind", "from", "to", "plain"].contains(&c.links.as_str())
+            || !["amount", "percent", "both", "none"].contains(&c.values.as_str())
+        {
+            return Err("Unknown chart option".into());
+        }
+        // Boxes can go from the plan while the chart is being adjusted.
+        c.boxes.retain(|b| {
+            self.accounts.iter().any(|a| a.id == b.id)
+                || self.categories.iter().any(|x| x.id == b.id)
+        });
+        for (i, b) in c.boxes.iter().enumerate() {
+            let ok = b.at.is_none_or(|at| at.iter().all(|v| *v <= 10_000))
+                && (b.colour.is_empty() || valid_colour(&b.colour))
+                && ["", "left", "right", "above", "below", "hidden"].contains(&b.label.as_str())
+                && [b.dx, b.dy].iter().all(|v| (-5000..=5000).contains(v))
+                && c.boxes[..i].iter().all(|o| o.id != b.id);
+            if !ok {
+                return Err("That change to the chart isn't valid".into());
+            }
+        }
+        self.cashflow_chart = c;
+        Ok(())
     }
 
     pub fn upsert_schedule_item(&mut self, mut s: ScheduleItem) -> Result<(), String> {
@@ -985,10 +1068,10 @@ impl Vault {
                 && c.key
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || b == b'-');
-            let hex_ok = c.colour.len() == 7
-                && c.colour.starts_with('#')
-                && c.colour[1..].bytes().all(|b| b.is_ascii_hexdigit());
-            if !key_ok || !hex_ok || s.chart_colours[..i].iter().any(|o| o.key == c.key) {
+            if !key_ok
+                || !valid_colour(&c.colour)
+                || s.chart_colours[..i].iter().any(|o| o.key == c.key)
+            {
                 return Err("Choose a valid chart colour".into());
             }
         }
@@ -1093,6 +1176,11 @@ fn growth(v: i64) -> Result<(), String> {
     } else {
         Err("Enter a growth rate between -20% and 30%".into())
     }
+}
+
+/// `#rrggbb`, and nothing else that could end up in the page's styles.
+fn valid_colour(s: &str) -> bool {
+    s.len() == 7 && s.starts_with('#') && s[1..].bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 fn valid_date(s: &str) -> bool {
@@ -1624,6 +1712,54 @@ mod tests {
         assert!(v.loans[0].details.account_id.is_empty());
     }
 
+    #[test]
+    fn chart_changes_are_checked_and_kept() {
+        let (mut v, ids) = vault_with(&["A", "B"]);
+        let placed = |id: &str| ChartBox {
+            id: id.into(),
+            at: Some([0, 10_000]),
+            colour: "#12ab9F".into(),
+            label: "below".into(),
+            dx: -5,
+            dy: 5,
+        };
+        let chart = |boxes| {
+            let mut c = CashflowChart::default();
+            c.boxes = boxes;
+            c
+        };
+        // One for something that has gone is dropped.
+        v.save_cashflow_chart(chart(vec![
+            placed(&ids[0]),
+            placed(&ids[1]),
+            placed("gone"),
+        ]))
+        .unwrap();
+        assert_eq!(v.cashflow_chart.boxes.len(), 2);
+        let json = serde_json::to_string(&v).unwrap();
+        assert_eq!(serde_json::from_str::<Vault>(&json).unwrap(), v);
+
+        let bad: [fn(&mut CashflowChart); 8] = [
+            |c| c.height = 100,
+            |c| c.label_size = 40,
+            |c| c.links = "other".into(),
+            |c| c.boxes[0].at = Some([0, 10_001]),
+            |c| c.boxes[0].colour = "red;x:y".into(),
+            |c| c.boxes[0].label = "middle".into(),
+            |c| c.boxes[0].dx = 9000,
+            |c| c.boxes[1].id = c.boxes[0].id.clone(),
+        ];
+        for change in bad {
+            let mut c = v.cashflow_chart.clone();
+            change(&mut c);
+            assert!(v.save_cashflow_chart(c).is_err());
+        }
+        assert_eq!(v.cashflow_chart.boxes.len(), 2);
+
+        v.delete_account(&ids[0]).unwrap();
+        assert_eq!(v.cashflow_chart.boxes[0].id, ids[1]);
+    }
+
     /// Files from before some settings existed open with the defaults, and
     /// parts of the file that are no longer used are ignored.
     #[test]
@@ -1638,6 +1774,7 @@ mod tests {
         assert!(v.settings.setup_completed_on.is_empty());
         assert!(v.accounts[0].tracked);
         assert!(v.expenses.is_empty());
+        assert_eq!(v.cashflow_chart, CashflowChart::default());
         assert!(!v.settings.pension_tab && !v.settings.mortgage_tab && !v.settings.loans_tab);
         assert!(v.pension.is_none() && v.mortgages.is_empty() && v.loans.is_empty());
         assert!(v.accounts[0].category_id.is_empty());

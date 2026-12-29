@@ -207,9 +207,21 @@ table.types { background: var(--panel); }
 .grid { stroke: var(--grid); } .axis { stroke: var(--muted); }
 .crosshair { stroke: var(--ink); stroke-width: 1; pointer-events: none; }
 .slice { stroke: var(--panel); stroke-width: 1.5; }
-.flow { fill: none; opacity: .38; } .flow.dim { opacity: .1; }
-.flow.income { stroke: var(--c-flow-in, var(--in)); } .flow.transfer { stroke: var(--c-flow-account, var(--g-cash)); } .flow.spending { stroke: var(--c-flow-out, var(--out)); }
+.flow { opacity: .38; } .flow.dim { opacity: .1; }
+.flow.income { fill: var(--c-flow-in, var(--in)); } .flow.transfer { fill: var(--c-flow-account, var(--g-cash)); } .flow.spending { fill: var(--c-flow-out, var(--out)); }
 .node.income { fill: var(--c-flow-in, var(--in)); } .node.account { fill: var(--c-flow-account, var(--g-cash)); } .node.spending { fill: var(--c-flow-out, var(--out)); } .node.untracked { fill: var(--c-flow-untracked, var(--g-other)); }
+.flow.untracked { fill: var(--c-flow-untracked, var(--g-other)); } .flow.plain { fill: var(--g-other); }
+/* While the cashflow diagram is being adjusted. */
+.adjusting { user-select: none; -webkit-user-select: none; } .adjusting .label { cursor: move; touch-action: none; }
+.handle { fill: transparent; cursor: grab; touch-action: none; } .handle:active { cursor: grabbing; } .handle:focus-visible { outline: 2px solid var(--blue); }
+.label-area { fill: transparent; } .label:hover .label-area { fill: var(--hover); opacity: .6; }
+.node.chosen { stroke: var(--ink); stroke-width: 2; }
+.guide { stroke: var(--blue); stroke-width: 1.5; stroke-dasharray: .5 4; stroke-linecap: round; } .guide-dot { fill: var(--blue); stroke: var(--panel); stroke-width: 1.5; }
+.guide, .guide-dot { pointer-events: none; }
+.chart-tools { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; margin-bottom: 12px; } .chart-tools.below { gap: 10px; margin: 14px 0 0; }
+.chart-tools input[type="range"] { width: 110px; padding: 0; accent-color: var(--blue); }
+.chart-tools input[type="color"] { width: 40px; height: 30px; padding: 3px; cursor: pointer; }
+.chosen-box { min-height: 58px; padding: 8px 12px; background: var(--water); border-radius: 3px; }
 .bar-in { fill: var(--c-month-in, var(--in)); } .bar-out { fill: var(--c-month-out, var(--out)); }
 .profile { fill: none; stroke: var(--c-month-total, var(--ink)); stroke-width: 2; } .profile-fill { fill: var(--contour); opacity: .13; }
 .legend { list-style: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; margin: 10px 0 0; padding: 0; font-size: 15px; }

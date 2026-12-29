@@ -1,14 +1,20 @@
 <script>
   import { money } from "../api.js";
-  import { layout } from "./sankey.js";
+  import { labelSpot, layout, placeOf, PLAIN_CHART } from "./sankey.js";
+  import { guides, snap, step } from "./snap.js";
   import Key from "./Key.svelte";
   import ResetKey from "./ResetKey.svelte";
 
-  let { data, minHeight = 320 } = $props();
+  // With `edit`, boxes and labels can be moved and chosen:
+  // { selected, onSelect(id or null), onBox(id, change) }.
+  let { data, minHeight = 320, edit = null, least = $bindable(0) } = $props();
 
   let width = $state(0);
   let hover = $state(null); // the link or node under the pointer
+  let drag = $state(null); // the box or label being moved
+  let nudged = $state(null); // the box last moved with the arrow keys
   const cur = $derived(data.settings.default_currency);
+  const chart = $derived(data.cashflow_chart ?? PLAIN_CHART);
   const compact = $derived(width < 620);
   const plan = $derived(layout(data, Math.max(width, 320), { minHeight, sidePad: compact ? 96 : 150 }));
   const lit = (l) => !hover || hover === l.id || hover === l.from.id || hover === l.to.id;
@@ -16,29 +22,134 @@
     const max = compact ? 13 : 20;
     return s.length > max ? `${s.slice(0, max - 1)}…` : s;
   };
+  $effect(() => {
+    least = plan.least ?? 0;
+  });
+
+  const share = (n) => `${((n.value / plan.total) * 100).toLocaleString(undefined, { maximumFractionDigits: 1 })}%`;
+  const figure = (n) =>
+    ({ amount: () => money(n.value, cur), percent: () => share(n), both: () => `${money(n.value, cur)} (${share(n)})`, none: () => "" })[chart.values]();
+
+  const pen = document.createElement("canvas").getContext("2d");
+  const measure = (text, weight, size) => {
+    pen.font = `${weight} ${size}px Cabin, system-ui, sans-serif`;
+    return pen.measureText(text).width;
+  };
+  function label(n, moved) {
+    const size = chart.label_size;
+    const name = `${n.account?.tracked ? "⚑ " : ""}${short(n.name)}`;
+    const value = figure(n);
+    const width = Math.max(measure(name, 600, size), measure(value, 400, size - 1));
+    return { name, value, ...labelSpot(n, plan, { size, lines: value ? 2 : 1, width, ...moved }) };
+  }
+
+  // The class gives the usual colour, and a colour chosen for the box wins.
+  const kindOf = (n) => (n.type !== "account" ? n.type : n.account.tracked ? "transfer" : "untracked");
+  function band(l) {
+    if (chart.links === "plain") return { kind: "plain" };
+    const n = { from: l.from, to: l.to }[chart.links];
+    if (n) return { kind: kindOf(n), colour: n.box.colour };
+    return { kind: l.kind, colour: (l.kind === "spending" ? l.to : l.from).box.colour };
+  }
+
+  const lined = $derived.by(() => {
+    const id = drag?.moved && drag.part === "box" ? drag.id : nudged;
+    const n = edit && id && plan.nodes.find((n) => n.id === id);
+    return n ? guides(n, plan) : [];
+  });
+
+  const free = (e) => e.altKey || e.ctrlKey || e.metaKey;
+
+  function grab(e, n, part) {
+    if (!edit || e.button !== 0) return;
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    nudged = null;
+    const from = part === "box" ? n : label(n);
+    drag = { id: n.id, part, px: e.clientX, py: e.clientY, x: part === "box" ? from.x : from.dx, y: part === "box" ? from.y : from.dy, moved: false };
+  }
+  function pull(e, n) {
+    if (!drag || drag.id !== n.id) return;
+    const mx = e.clientX - drag.px, my = e.clientY - drag.py;
+    if (!drag.moved && Math.hypot(mx, my) < 3) return;
+    drag.moved = true;
+    hover = n.id;
+    let x = drag.x + mx, y = drag.y + my;
+    if (drag.part === "box") {
+      if (!free(e)) ({ x, y } = snap(n, plan, x, y));
+      edit.onBox(n.id, { at: placeOf(n, plan.area, x, y) });
+    } else {
+      if (!free(e) && Math.abs(x) <= 6) x = 0;
+      if (!free(e) && Math.abs(y) <= 6) y = 0;
+      const l = label(n, { dx: x, dy: y });
+      edit.onBox(n.id, { dx: Math.round(l.dx), dy: Math.round(l.dy) });
+    }
+  }
+  function drop(n, cancelled) {
+    if (!drag) return;
+    if (!drag.moved && !cancelled) edit.onSelect(n.id);
+    drag = null;
+  }
+  function key(e, n) {
+    if (!edit) return;
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      edit.onSelect(n.id);
+      return;
+    }
+    const by = e.shiftKey ? 20 : 4;
+    const move = { ArrowUp: ["y", -by], ArrowDown: ["y", by], ArrowLeft: ["x", -by], ArrowRight: ["x", by] }[e.key];
+    if (!move) return;
+    e.preventDefault();
+    const [axis, d] = move;
+    const to = { x: n.x, y: n.y, [axis]: free(e) ? n[axis] + d : step(n, plan, axis, d) };
+    nudged = n.id;
+    edit.onBox(n.id, { at: placeOf(n, plan.area, to.x, to.y) });
+  }
 </script>
 
-<div class="chart" bind:clientWidth={width}>
+<div class="chart" class:adjusting={edit} bind:clientWidth={width}>
   {#if !plan.links.length}
     <p class="empty">Your cashflow diagram will appear here as you add money in and money out.</p>
   {:else if width}
-    <svg width={plan.width} height={plan.height} role="img" aria-label="Monthly cashflow from income, through accounts, to spending">
+    <svg width={plan.width} height={plan.height} role={edit ? "group" : "img"} aria-label="Monthly cashflow from income, through accounts, to spending"
+      onpointerdown={() => edit?.onSelect(null)}>
       {#each plan.links as l (l.id)}
-        <path class="flow {l.kind}" class:dim={!lit(l)} d={l.path} stroke-width={l.width} role="presentation"
+        {@const b = band(l)}
+        <path class="flow {b.kind}" class:dim={!lit(l)} style:fill={b.colour || null} d={l.path} role="presentation"
           onpointerenter={() => (hover = l.id)} onpointerleave={() => (hover = null)}>
           <title>{l.from.name} to {l.to.name}: {money(l.amount, cur)} a month</title>
         </path>
       {/each}
+      {#each lined as g}
+        <line class="guide" x1={g.x1} x2={g.x2} y1={g.y1} y2={g.y2} />
+      {/each}
       {#each plan.nodes as n (n.id)}
-        {@const tx = n.side === "left" ? n.x - 8 : n.side === "right" ? n.x + plan.nodeWidth + 8 : n.x + plan.nodeWidth / 2}
-        {@const ty = n.side === "top" ? n.y - 22 : n.y + n.h / 2 - 2}
-        {@const anchor = { left: "end", right: "start", top: "middle" }[n.side]}
-        <g role="presentation" onpointerenter={() => (hover = n.id)} onpointerleave={() => (hover = null)}>
-          <title>{n.name}: {money(n.value, cur)} a month{n.type === "account" && n.in > n.out && n.out > 0 ? `, ${money(n.in - n.out, cur)} stays in` : ""}</title>
-          <rect class="node {n.type}" class:untracked={n.account && !n.account.tracked} x={n.x} y={n.y} width={plan.nodeWidth} height={n.h} rx="2" />
-          <text class="node-name" x={tx} y={ty} text-anchor={anchor}>{n.account?.tracked ? "⚑ " : ""}{short(n.name)}</text>
-          <text class="node-value" x={tx} y={ty + 15} text-anchor={anchor}>{money(n.value, cur)}</text>
+        {@const about = `${n.name}: ${money(n.value, cur)} a month${n.type === "account" && n.in > n.out && n.out > 0 ? `, ${money(n.in - n.out, cur)} stays in` : ""}`}
+        <g role="presentation" onpointerenter={() => (hover = n.id)} onpointerleave={() => !drag && (hover = null)}
+          onpointermove={(e) => pull(e, n)} onpointerup={() => drop(n, false)} onpointercancel={() => drop(n, true)}>
+          <title>{about}</title>
+          <rect class="node {n.type}" class:untracked={n.account && !n.account.tracked} class:chosen={edit?.selected === n.id} style:fill={n.box.colour || null}
+            x={n.x} y={n.y} width={plan.nodeWidth} height={n.h} rx="2" />
+          {#if edit}
+            {@const h = Math.max(16, n.h)}
+            <!-- Bigger than the box, so that thin ones are easy to grab. -->
+            <rect class="handle" x={n.x - 4} y={n.y - (h - n.h) / 2} width={plan.nodeWidth + 8} height={h} rx="3"
+              role="button" tabindex="0" aria-pressed={edit.selected === n.id} aria-label="{about}. Arrow keys move it, Enter chooses it."
+              onpointerdown={(e) => grab(e, n, "box")} onkeydown={(e) => key(e, n)} onblur={() => (nudged = null)} />
+          {/if}
+          {#if n.box.label !== "hidden"}
+            {@const t = label(n)}
+            <g class="label" role="presentation" onpointerdown={(e) => grab(e, n, "label")}>
+              {#if edit}<rect class="label-area" {...t.box} rx="3" />{/if}
+              <text class="node-name" style:font-size="{chart.label_size}px" x={t.x} y={t.y} text-anchor={t.anchor}>{t.name}</text>
+              {#if t.value}<text class="node-value" style:font-size="{chart.label_size - 1}px" x={t.x} y={t.y + t.line} text-anchor={t.anchor}>{t.value}</text>{/if}
+            </g>
+          {/if}
         </g>
+      {/each}
+      {#each lined as g}
+        {#each g.dots as [x, y]}<circle class="guide-dot" cx={x} cy={y} r="3" />{/each}
       {/each}
     </svg>
     <ul class="legend">

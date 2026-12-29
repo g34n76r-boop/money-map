@@ -17,6 +17,7 @@ macro_rules! with_commands {
             reorder_accounts,
             upsert_flow,
             delete_flow,
+            save_cashflow_chart,
             upsert_schedule_item,
             delete_schedule_item,
             save_entries,

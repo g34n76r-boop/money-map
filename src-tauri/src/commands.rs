@@ -11,7 +11,8 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 
 use crate::model::{
-    Account, Entry, Expense, Flow, Loan, Mortgage, Pension, ScheduleItem, Settings, Vault,
+    Account, CashflowChart, Entry, Expense, Flow, Loan, Mortgage, Pension, ScheduleItem, Settings,
+    Vault,
 };
 use crate::{now_secs, storage, AppState, Session};
 
@@ -429,6 +430,14 @@ pub fn upsert_flow(state: State<'_, AppState>, flow: FlowInput) -> Res<serde_jso
             &flow.name,
         )
     })
+}
+
+#[tauri::command(async)]
+pub fn save_cashflow_chart(
+    state: State<'_, AppState>,
+    chart: CashflowChart,
+) -> Res<serde_json::Value> {
+    mutate(&state, |v| v.save_cashflow_chart(chart))
 }
 
 #[tauri::command(async)]
