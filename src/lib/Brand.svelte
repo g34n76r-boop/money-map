@@ -1,8 +1,7 @@
 <script>
   import { theme } from "./theme.svelte.js";
 
-  // The logo, banner or mountain, in its light or dark version. `name` is "logo",
-  // "banner" or "mountain".
+  // The logo or banner, in its light or dark version. `name` is "logo" or "banner".
   let { name, alt = "" } = $props();
 </script>
 

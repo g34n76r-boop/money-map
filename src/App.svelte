@@ -10,6 +10,7 @@
   import Graphics from "./lib/Graphics.svelte";
   import Intro from "./lib/Intro.svelte";
   import Loans from "./lib/Loans.svelte";
+  import Mountain from "./lib/Mountain.svelte";
   import Mortgage from "./lib/Mortgage.svelte";
   import Pension from "./lib/Pension.svelte";
   import Sankey from "./lib/Sankey.svelte";
@@ -242,7 +243,7 @@
         {#if extras.length}<h2>Calculators</h2>{/if}
         {#each extras as [id, label]}{@render place(id, label, { pension: "pension", mortgage: "property", loans: "loan" }[id])}{/each}
       </nav>
-      <div class="mountain"><Brand name="mountain" /></div>
+      <Mountain />
       <div class="side-foot">
         {@render place("settings", "Settings", "gear")}
         <div class="side-file" title={view.path}><Brand name="logo" /><span><strong>{view.file_name}</strong><small>{#if saving}Saving…{:else if view.dirty}Unsaved changes{:else}Saved {when(view.data.saved_at)}{/if}</small></span></div>
