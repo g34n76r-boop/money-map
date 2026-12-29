@@ -93,11 +93,12 @@ h1:has(.brand-banner) { margin: 0; line-height: 0; }
    the span, a little smaller, is the face. */
 .signpost { --post: polygon(0 0, calc(100% - 24px) 0, 100% 50%, calc(100% - 24px) 100%, 0 100%); --edge: var(--ink); --face: var(--panel);
   text-align: left; padding: 1.5px 2.5px 1.5px 1.5px; border: 0; border-radius: 0; background: var(--edge) !important; clip-path: var(--post); }
-.signpost span { display: block; padding: 11px 40px 11px 16px; background: var(--face); font-size: 19px; font-weight: 600; clip-path: var(--post); }
+.signpost > span { display: flex; align-items: center; gap: 14px; padding: 11px 40px 11px 16px; background: var(--face); font-size: 19px; font-weight: 600; clip-path: var(--post); }
 .signpost:hover:not(:disabled) { --face: var(--hover); }
 .signpost.primary { --face: var(--ink); color: var(--panel); }
 .signpost.primary:hover { --face: color-mix(in srgb, var(--ink) 84%, var(--panel)); }
-.signpost:focus-visible span { text-decoration: underline; text-underline-offset: 3px; }
+.signpost .symbol { flex: none; } .signpost .words { min-width: 0; }
+.signpost:focus-visible .words { text-decoration: underline; text-underline-offset: 3px; }
 .signpost small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .path { font-size: 15px; word-break: break-all; }
 .strength { font-size: 14px; color: var(--muted); }
