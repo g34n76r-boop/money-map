@@ -5,7 +5,7 @@
   const SIDES = "M116.500 40 124 70 112 92 128 124 116 160 134 200 126 264H340V40zM54 82 58 100 52 112 63 124 75 102 62 86z";
 </script>
 
-<!-- An original drawing: a flat mountain with a flag on the summit and fainter
+<!-- An original drawing: a flat mountain with a small waving flag on the summit and fainter
      peaks behind, in shades of the text colour. It is wider than the sidebar, so
      the slopes run off both sides. In a short window the bottom is cut off,
      never the flag. -->
@@ -20,5 +20,5 @@
   <g mask="url(#hill-behind)"><path fill="url(#hill-far)" d={FAR} /></g>
   <path fill="url(#hill-near)" d={HILL} />
   <g clip-path="url(#hill-shape)"><path fill="url(#hill-near)" d={SIDES} /></g>
-  <path stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M116.500 41V6l20 7-20 7" />
+  <path stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M116.500 41V20c3-1.800 5.400-1.800 7.800 0s4.800 1.800 7.200.3v7.800c-2.400 1.500-4.800 1.500-7.200-.3s-4.800-1.800-7.800 0" />
 </svg>
