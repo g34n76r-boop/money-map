@@ -372,6 +372,8 @@ pub struct AccountInput {
     added_on: String,
     #[serde(default)]
     category_id: String,
+    #[serde(default)]
+    note: String,
 }
 
 #[tauri::command(async)]
@@ -388,6 +390,7 @@ pub fn upsert_account(state: State<'_, AppState>, account: AccountInput) -> Res<
             main: account.main,
             added_on: account.added_on,
             category_id: account.category_id,
+            note: account.note,
         })
     })
 }
