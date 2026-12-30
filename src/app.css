@@ -282,7 +282,7 @@ table.types { background: var(--panel); }
 .account-note { display: flex; gap: 4px 10px; align-items: baseline; margin: 0 0 12px; font-size: 14px; }
 .account-note .words { min-width: 0; color: var(--muted); white-space: pre-line; overflow-wrap: anywhere; }
 .account-note textarea { flex: 1; min-width: 0; min-height: 58px; resize: vertical; }
-.account-note button { flex: none; padding: 0; }
+.account-note button { flex: none; padding: 0; text-decoration: underline; text-underline-offset: 2px; }
 .has-note td { border-bottom: 0; padding-bottom: 2px; } .note-row td { padding-top: 0; }
 .note-row .account-note { margin: 0; padding-left: 29px; } .note-row textarea { margin-top: 5px; }
 
