@@ -13,8 +13,9 @@ export const PLAIN_CHART = { height: 0, ends: "near", links: "kind", values: "am
 /** A box that hasn't been adjusted. */
 export const PLAIN_BOX = { at: null, colour: "", label: "", dx: 0, dy: 0 };
 
-/** The box for what stays in an account. The same as in model.rs. */
+/** The boxes for what stays in an account and what it lacks. The same as in model.rs. */
 export const restId = (accountId) => `rest:${accountId}`;
+export const shortId = (accountId) => `short:${accountId}`;
 
 export function layout(data, width, { minHeight = 320, sidePad = 150 } = {}) {
   const chart = data.cashflow_chart ?? PLAIN_CHART;
@@ -36,11 +37,18 @@ export function layout(data, width, { minHeight = 320, sidePad = 150 } = {}) {
     to.in += f.amount;
     links.push({ id: f.id, kind: f.kind, from, to, amount: f.amount });
   }
-  // What an account doesn't pass on is drawn as a band of its own. One that
-  // only receives is where money is meant to stop, so nothing is left over.
+  // What an account doesn't pass on, or pays out without receiving, is drawn as
+  // a band of its own. One that only receives is where money is meant to stop,
+  // so nothing is left over.
   for (const n of [...nodes.values()]) {
     if (n.type !== "account") continue;
     n.short = Math.max(0, n.out - n.in);
+    if (n.short) {
+      const gap = node(shortId(n.id), () => ({ type: "short", name: "Shortfall", of: n.account }));
+      gap.out = n.short;
+      n.in += n.short;
+      links.push({ id: gap.id, kind: "short", from: gap, to: n, amount: n.short });
+    }
     const amount = n.out && n.in - n.out;
     if (amount <= 0) continue;
     const rest = node(restId(n.id), () => ({ type: "rest", name: "Remainder", of: n.account }));
@@ -59,6 +67,7 @@ export function layout(data, width, { minHeight = 320, sidePad = 150 } = {}) {
     moved = false;
     for (const l of transfers) if (l.to.col <= l.from.col) (l.to.col = l.from.col + 1), (moved = true);
   }
+  for (const l of links) if (l.kind === "short") l.from.col = l.to.col - 1;
   // Everything money stops at can go in the last column: spending, and accounts
   // that only receive. Unless the user asks for that, they go one column after
   // what feeds them, level with the next stage.
@@ -72,11 +81,11 @@ export function layout(data, width, { minHeight = 320, sidePad = 150 } = {}) {
   for (const n of all) n.value = Math.max(n.in, n.out);
   for (const col of cols) col.sort((a, b) => b.value - a.value);
   cols.forEach((col, c) => {
-    for (const n of col) n.side = c === 0 ? "left" : !n.out || c === cols.length - 1 ? "right" : "above";
+    for (const n of col) n.side = c === 0 || n.type === "short" ? "left" : !n.out || c === cols.length - 1 ? "right" : "above";
   });
 
   // Cut each band where it passes a column, with a place to pass through.
-  const total = all.filter((n) => !n.in).reduce((s, n) => s + n.out, 0);
+  const total = all.filter((n) => !n.in && n.type !== "short").reduce((s, n) => s + n.out, 0);
   const pieces = [];
   for (const l of links) {
     l.via = [];
@@ -90,15 +99,15 @@ export function layout(data, width, { minHeight = 320, sidePad = 150 } = {}) {
   }
   order(cols, pieces);
 
-  // Labels above a box, and beside one, need room. A shortfall's label hangs below its box.
-  const gap = (a, b) => (a.short ? 14 : 0) + (b.side === "above" ? (a.passing ? 44 : 52) : a.passing && b.passing ? 6 : a.passing || b.passing ? 16 : 26);
+  // Labels above a box, and beside one, need room. One in a middle
+  // column has bands beside its label.
+  const gap = (a, b) => (b.side === "above" ? (a.passing ? 44 : 52) : a.passing && b.passing ? 6 : (a.passing || b.passing) && a.type !== "short" && b.type !== "short" ? 16 : 26);
   const gaps = (col) => col.reduce((s, n, i) => s + (i ? gap(col[i - 1], n) : 0), 0);
   const least = Math.max(...cols.map((col) => gaps(col) + 60 + 16 * col.filter((n) => !n.passing).length));
   const height = Math.max(minHeight, least);
   const top = cols.length > 2 ? 46 : 24;
   const scale = Math.min(...cols.map((col) => (height - top - 24 - gaps(col)) / col.reduce((s, n) => s + n.value, 0)));
   for (const n of cols.flat()) n.h = Math.max(n.passing ? 0 : 2, n.value * scale);
-  for (const n of all) if (n.short) n.shortH = Math.max(2, n.short * scale);
   for (const p of pieces) p.h = p.amount * scale;
   level(cols, pieces, { top, bottom: height - 24, gap });
 
@@ -177,7 +186,7 @@ export function labelSpot(n, plan, { size, lines, width, dx = n.box.dx, dy = n.b
   const mid = n.y + n.h / 2;
   const anchor = { left: "end", right: "start" }[side] ?? "middle";
   const x = side === "left" ? n.x - 8 : side === "right" ? n.x + NODE_W + 8 : n.x + NODE_W / 2;
-  const y = side === "above" ? n.y - 7 - extra : side === "below" ? n.y + n.h + size + 3 : mid + (lines > 1 ? -size / 7 - ((lines - 2) * line) / 2 : size * 0.35);
+  const y = side === "above" ? n.y - 7 - extra : side === "below" ? n.y + n.h + size + 3 : mid + (lines > 1 ? -size / 7 : size * 0.35);
   const before = { end: width, start: 0, middle: width / 2 }[anchor];
   const tx = within(x + dx, before + 2, plan.width - width + before - 2);
   const ty = within(y + dy, size + 2, plan.height - extra - 6);

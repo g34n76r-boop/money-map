@@ -35,7 +35,7 @@ amount since the entry before, and adding older entries never counts it twice.
 - **Cashflow**: the Sankey diagram of your monthly plan. **Adjust chart** lets you
   drag its boxes and labels, which snap into line (hold Alt to move freely, or use
   the arrow keys), and change colours, labels and height. An account that pays out
-  more than it receives is marked with its shortfall, and what an account
+  more than it receives has its shortfall drawn as a band coming in, and what an account
   receives but doesn't pay out is drawn as a remainder, unless it only receives
 - **Schedule**: one month of payments by day, and what subscriptions cost a year
 - **Spending**: record non-essential purchases one at a time, with a date and a

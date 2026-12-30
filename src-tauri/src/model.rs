@@ -206,7 +206,8 @@ pub struct CashflowChart {
 
 impl ChartBox {
     fn is_for_account(&self, id: &str) -> bool {
-        self.id.strip_prefix("rest:").unwrap_or(&self.id) == id
+        let of = |kind| self.id.strip_prefix(kind);
+        of("rest:").or(of("short:")).unwrap_or(&self.id) == id
     }
 }
 
@@ -226,7 +227,7 @@ impl Default for CashflowChart {
 #[derive(Debug, Clone, Serialize, Deserialize, Zeroize, ZeroizeOnDrop, PartialEq)]
 pub struct ChartBox {
     /// The account or category it stands for. "rest:" and an account's id is
-    /// the box for what stays in that account.
+    /// the box for what stays in that account, and "short:" for what it lacks.
     pub id: String,
     /// Across and down, in ten-thousandths of the space it can move in. None
     /// until it is moved.
@@ -1740,11 +1741,12 @@ mod tests {
             placed(&ids[0]),
             placed(&ids[1]),
             placed(&format!("rest:{}", ids[0])),
+            placed(&format!("short:{}", ids[0])),
             placed("gone"),
             placed("rest:gone"),
         ]))
         .unwrap();
-        assert_eq!(v.cashflow_chart.boxes.len(), 3);
+        assert_eq!(v.cashflow_chart.boxes.len(), 4);
         let json = serde_json::to_string(&v).unwrap();
         assert_eq!(serde_json::from_str::<Vault>(&json).unwrap(), v);
 
@@ -1763,7 +1765,7 @@ mod tests {
             change(&mut c);
             assert!(v.save_cashflow_chart(c).is_err());
         }
-        assert_eq!(v.cashflow_chart.boxes.len(), 3);
+        assert_eq!(v.cashflow_chart.boxes.len(), 4);
 
         v.delete_account(&ids[0]).unwrap();
         assert_eq!(v.cashflow_chart.boxes.len(), 1);

@@ -129,7 +129,10 @@ test("shortfalls and remainders are flagged on the diagram", () => {
   // Paying out nothing is what savings are for, so c has no remainder.
   assert.deepEqual(l.nodes.filter((n) => n.type === "rest").map((n) => [n.id, n.value, n.of.id]), [["rest:a", 200, "a"]]);
   assert.deepEqual(["a", "b", "c", "d"].map((id) => by[id].short), [0, 50, 0, 80]);
-  assert.ok(Math.abs(by.b.shortH / by.b.h - 50 / 350) < 1e-9);
+  // A shortfall comes in from the column before, beside what does arrive.
+  assert.deepEqual(l.nodes.filter((n) => n.type === "short").map((n) => [n.id, n.value, n.c]), [["short:b", 50, by.b.c - 1], ["short:d", 80, 0]]);
+  assert.equal(by.b.value, 350);
+  assert.equal(l.total, 1000);
   assert.equal(by.a.value, 1000);
   // Everything that leaves a box fits its height exactly.
   const scale = by.a.h / 1000;
@@ -138,7 +141,9 @@ test("shortfalls and remainders are flagged on the diagram", () => {
   assert.deepEqual(planTotals(v).short.map((s) => [s.account.id, s.by]), [["b", 50], ["d", 80]]);
   // Once every pound has somewhere to go, there is nothing to flag.
   v.flows[1].amount = 600;
-  assert.ok(!layout(v, 900).nodes.some((n) => n.type === "rest"));
+  v.flows[3].amount = 300;
+  v.flows.pop();
+  assert.ok(!layout(v, 900).nodes.some((n) => n.type === "rest" || n.type === "short"));
 });
 
 test("non-essential spending by category and month", () => {

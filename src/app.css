@@ -212,12 +212,12 @@ table.types { background: var(--panel); }
 .flow.income { fill: var(--c-flow-in, var(--in)); } .flow.transfer { fill: var(--c-flow-account, var(--g-cash)); } .flow.spending { fill: var(--c-flow-out, var(--out)); }
 .node.income { fill: var(--c-flow-in, var(--in)); } .node.account { fill: var(--c-flow-account, var(--g-cash)); } .node.spending { fill: var(--c-flow-out, var(--out)); } .node.untracked { fill: var(--c-flow-untracked, var(--g-other)); }
 .flow.untracked { fill: var(--c-flow-untracked, var(--g-other)); } .flow.plain { fill: var(--g-other); }
-/* What stays in an account, striped and outlined so it doesn't look like a payment, and what one lacks. */
-.rest-base, .node.rest { fill: var(--c-flow-rest, var(--rest)); } .rest-base { opacity: .16; } .rest-base.dim { opacity: .05; }
-.flow.rest { stroke: var(--c-flow-rest, var(--rest)); stroke-width: 1.25; stroke-dasharray: 5 4; opacity: .75; } .flow.rest.dim { opacity: .2; }
-.short-part { fill: var(--c-flow-short, var(--neg)); }
-.short-stub { fill: url(#stripes-short); } .stripe-rest { stroke: var(--c-flow-rest, var(--rest)); } .stripe-short { stroke: var(--c-flow-short, var(--neg)); }
-.chart .node-short { fill: var(--c-flow-short, var(--neg)); font-weight: 600; font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--panel); stroke-width: 3px; stroke-linejoin: round; }
+/* What stays in an account and what one lacks: striped and outlined, so that they don't look like payments. */
+.rest-base, .node.rest { fill: var(--c-flow-rest, var(--rest)); } .short-base, .node.short { fill: var(--c-flow-short, var(--neg)); }
+.flow.rest, .stripe-rest { stroke: var(--c-flow-rest, var(--rest)); } .flow.short, .stripe-short { stroke: var(--c-flow-short, var(--neg)); }
+.flow:is(.rest, .short) { stroke-width: 1.25; stroke-dasharray: 5 4; opacity: .75; } .flow:is(.rest, .short).dim { opacity: .2; }
+.rest-base, .short-base { opacity: .16; } :is(.rest-base, .short-base).dim { opacity: .05; }
+.chart .node-name.short { fill: var(--c-flow-short, var(--neg)); }
 .pick .key.hatched { background: repeating-linear-gradient(135deg, var(--slice) 0 2px, transparent 2px 4px); box-shadow: inset 0 0 0 1px var(--slice); }
 /* While the cashflow diagram is being adjusted. */
 .adjusting { user-select: none; -webkit-user-select: none; } .adjusting .label { cursor: move; touch-action: none; }
