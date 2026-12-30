@@ -110,4 +110,27 @@ const river = [
   { on: [pine(30, 168, 76), pine(196, 178, 70)], a: .85, b: .4, y1: 168, y2: 250 },
 ];
 
-export const SCENES = { graphics: mountain, cashflow: river, schedule: sun, spending: bags, pension: lighthouse, mortgage: cabin, loans: ropeBridge, settings: cogs };
+// Moves a path drawn around 0,0 to x, y and turns it. For M, L, C and z only.
+const place = (path, x, y, degrees) => path.replace(/(-?[\d.]+)[ ,](-?[\d.]+)/g, (_, px, py) => point(x, y, Math.hypot(px, py), Math.atan2(py, px) * 180 / Math.PI + degrees));
+
+const paper = (path) => place(path, 82, 122, -8), pen = (path) => place(path, 116, 143, 36);
+const SHEET = paper("M-52 -70L30 -70L52 -48L52 70L-52 70z");
+const compass = (path) => place(path, 62, 190, 38);
+const writing = [
+  hills,
+  { on: [SHEET], a: .5, b: .25, y1: 50, y2: 200 },
+  { on: [paper("M30 -70L52 -48L30 -48z")], over: true, ...flat(.5) },
+  { on: [{ l: paper("M-38 -48L14 -48M-38 -30L38 -30M-38 -12L38 -12M-38 6L24 6"), w: 3 }, { l: paper("M-16 27C-15 25 -14 23 -13 24C-12 30 -8 30 -5 24C-2 17 2 17 3 24C4 30 8 30 11 25C15 19 20 22 31 25"), w: 2.4 }], over: true, ...flat(.5) },
+  { on: [pen("M-8 -27L8 -27L9 -78L-9 -78z")], ...flat(.7) },
+  { on: [pen("M-9 -82L9 -82L8 -128C7 -134 -7 -134 -8 -128z")], ...flat(.85) },
+  { on: [pen("M0 -27L8 -27L9 -78L0 -78zM0 -82L9 -82L8 -128C7 -132 4 -132.5 0 -132.5z")], over: true, ...flat(.25) },
+  { on: [pen("M0 0C-3 -8 -7 -12 -6 -24L6 -24C7 -12 3 -8 0 0z"), { l: pen("M12 -80L12 -112"), w: 3 }], cut: [{ l: pen("M0 -3L0 -13"), w: 1.2 }, pen("M-2 -14L0 -16.5L2 -14L0 -11.5z")], ...flat(1) },
+  { on: ["M-10 206C40 190 150 192 216 206V264H-10z"], a: .42, y1: 190 },
+  { on: [dot(62, 190, 32)], ...flat(.3) },
+  { on: [dot(62, 190, 38), dot(62, 145, 7)], cut: [dot(62, 190, 31), dot(62, 145, 3.5)], ...flat(.85) },
+  { on: [{ l: "M62 163V168M62 212V217M35 190H40M84 190H89", w: 2.4 }], over: true, ...flat(.6) },
+  { on: [compass("M0 -24L7 0L-7 0z")], ...flat(1) },
+  { on: [compass("M0 24L7 0L-7 0z")], ...flat(.6) },
+];
+
+export const SCENES = { graphics: mountain, cashflow: river, schedule: sun, spending: bags, pension: lighthouse, mortgage: cabin, loans: ropeBridge, settings: cogs, entry: writing };

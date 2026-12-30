@@ -4,6 +4,7 @@
   import { checkInStatus, entriesFor, isDebt, parseAmount, returns, settle, trackedAccounts, typeLabel, valueAt } from "./finance.js";
   import PastMonths from "./PastMonths.svelte";
   import Symbol from "./Symbol.svelte";
+  import TabPicture from "./TabPicture.svelte";
 
   let { view, banners, onChange, onError, onClose } = $props();
 
@@ -145,6 +146,7 @@
       </button>
     {/each}
   </nav>
+  <div class="picture-room"><TabPicture tab="entry" /></div>
   <div class="order">
     <button onclick={() => shift(-1)} disabled={accounts[0]?.id === account?.id} title="Move this account up" aria-label="Move this account up"><Symbol name="up" size={16} /></button>
     <button onclick={() => shift(1)} disabled={accounts.at(-1)?.id === account?.id} title="Move this account down" aria-label="Move this account down"><Symbol name="down" size={16} /></button>
