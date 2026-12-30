@@ -1,6 +1,6 @@
 <script>
   import { money } from "../api.js";
-  import { labelSpot, layout, placeOf, PLAIN_CHART } from "./sankey.js";
+  import { labelRoom, labelSpot, layout, placeOf, PLAIN_CHART } from "./sankey.js";
   import { guides, snap, step } from "./snap.js";
   import Key from "./Key.svelte";
   import ResetKey from "./ResetKey.svelte";
@@ -16,7 +16,7 @@
   const cur = $derived(data.settings.default_currency);
   const chart = $derived(data.cashflow_chart ?? PLAIN_CHART);
   const compact = $derived(width < 620);
-  const plan = $derived(layout(data, Math.max(width, 320), { minHeight, sidePad: compact ? 96 : 150 }));
+  const plan = $derived(layout(data, Math.max(width, 320), { minHeight, sidePad: compact ? 112 : 170 }));
   const lit = (l) => !hover || hover === l.id || hover === l.from.id || hover === l.to.id;
   const short = (s) => {
     const max = compact ? 13 : 20;
@@ -37,7 +37,10 @@
   };
   function label(n, moved) {
     const size = chart.label_size;
-    const name = `${n.account?.tracked ? "⚑ " : ""}${short(n.name)}`;
+    let name = `${n.account?.tracked ? "⚑ " : ""}${short(n.name)}`;
+    // Shorten a name that would cover its box, unless the label was moved there.
+    const room = (moved ?? n.box).dx ? Infinity : labelRoom(n, plan);
+    while (name.length > 4 && measure(name, 600, size) > room) name = `${name.replace(/…$/, "").slice(0, -1).trimEnd()}…`;
     const value = figure(n);
     const width = Math.max(measure(name, 600, size), measure(value, 400, size - 1));
     return { name, value, ...labelSpot(n, plan, { size, lines: value ? 2 : 1, width, ...moved }) };

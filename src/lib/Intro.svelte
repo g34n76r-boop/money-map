@@ -55,7 +55,10 @@
   <section class="card">
     <h1 class="with-symbol"><Brand name="logo" /> Getting started</h1>
     <p class="lead">
-      Money map shows where your money comes from, where it goes and how your savings and investments are growing.
+      <strong>This isn't GPS navigation!</strong> Money map is the paper map equivalent of personal finance tracking.
+    </p>
+    <p>
+      It shows where your money comes from, where it goes and how your savings and investments are growing.
       You draw the map once, then update it with a short check-in, usually once a month.
     </p>
     <ul class="features">
