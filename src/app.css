@@ -1,11 +1,12 @@
 /* Paper, ink and road colours in the spirit of a printed walking map.
-   Amber is kept for one job: an overdue data entry. */
+   Amber is kept for two jobs: an overdue data entry, and accounts in the
+   cashflow diagram whose money in and out don't match. */
 :root {
   --paper: #f3f2ea; --panel: #fdfcf7; --ink: #23282a; --muted: #5a635e; --line: #d5d3c4; --grid: #e4e2d6;
   --blue: #0a5c94; --water: #dcebf2; --contour: #8f5426; --woodland: #2f7d3b;
   --hover: color-mix(in srgb, var(--ink) 9%, var(--panel));
   --neg: #b3261e; --pos: #25702f; --amber: #f5a81c; --on-amber: #2b1d00;
-  --in: #3f8f4a; --out: #c4562a; --rest: #8a5cc2;
+  --in: #3f8f4a; --out: #c4562a; --flag: #d97706;
   --topo: url("/topo-light.svg");
   --g-cash: #0b7fc2; --g-savings: #5a9e3a; --g-equities: #c2397a; --g-funds: #c08200; --g-bonds: #6a4fb3;
   --g-metals: #c4562a; --g-crypto: #0a9484; --g-property: #a0561a; --g-other: #8b918d;
@@ -19,7 +20,7 @@
   --paper: #141a18; --panel: #1d2422; --ink: #e8ebe4; --muted: #a3aea7; --line: #38423e; --grid: #2b3430;
   --blue: #7dbbe6; --water: #1f3440; --contour: #d79a68; --woodland: #7fc489;
   --neg: #ff8f80; --pos: #84cf8d; --amber: #f5a81c; --on-amber: #2b1d00;
-  --in: #5fa56a; --out: #d4693c; --rest: #a983e0;
+  --in: #5fa56a; --out: #d4693c; --flag: #f59e0b;
   --topo: url("/topo-dark.svg");
   --g-cash: #3b98d8; --g-savings: #5fa53f; --g-equities: #d9568f; --g-funds: #b98410; --g-bonds: #8b74d6;
   --g-metals: #d4693c; --g-crypto: #1f9e8e; --g-property: #b5672a; --g-other: #7f8883;
@@ -212,13 +213,12 @@ table.types { background: var(--panel); }
 .flow.income { fill: var(--c-flow-in, var(--in)); } .flow.transfer { fill: var(--c-flow-account, var(--g-cash)); } .flow.spending { fill: var(--c-flow-out, var(--out)); }
 .node.income { fill: var(--c-flow-in, var(--in)); } .node.account { fill: var(--c-flow-account, var(--g-cash)); } .node.spending { fill: var(--c-flow-out, var(--out)); } .node.untracked { fill: var(--c-flow-untracked, var(--g-other)); }
 .flow.untracked { fill: var(--c-flow-untracked, var(--g-other)); } .flow.plain { fill: var(--g-other); }
-/* What stays in an account and what one lacks: striped and outlined, so that they don't look like payments. */
-.rest-base, .node.rest { fill: var(--c-flow-rest, var(--rest)); } .short-base, .node.short { fill: var(--c-flow-short, var(--neg)); }
-.flow.rest, .stripe-rest { stroke: var(--c-flow-rest, var(--rest)); } .flow.short, .stripe-short { stroke: var(--c-flow-short, var(--neg)); }
-.flow:is(.rest, .short) { stroke-width: 1.25; stroke-dasharray: 5 4; opacity: .75; } .flow:is(.rest, .short).dim { opacity: .2; }
-.rest-base, .short-base { opacity: .16; } :is(.rest-base, .short-base).dim { opacity: .05; }
-.chart .node-name.short { fill: var(--c-flow-short, var(--neg)); }
-.pick .key.hatched { background: repeating-linear-gradient(135deg, var(--slice) 0 2px, transparent 2px 4px); box-shadow: inset 0 0 0 1px var(--slice); }
+/* Accounts whose money in and out don't match, marked as in the Snakey add-in. */
+.flags { pointer-events: none; } .flag-tint { fill: var(--c-flow-flag, var(--flag)); opacity: .25; }
+.flag-line, .flag-outline, .flag-gap, .flag-label { stroke: var(--c-flow-flag, var(--flag)); }
+.flag-outline { fill: none; stroke-width: 2; stroke-dasharray: 4 3; } .flag-gap { stroke-width: 1.5; } .flag-label { fill: var(--panel); }
+.chart .flag-text { fill: var(--c-flow-flag, var(--flag)); font-weight: 600; font-variant-numeric: tabular-nums; }
+.pick .key.dashed { background: none; border: 2px dashed var(--slice); border-radius: 3px; }
 /* While the cashflow diagram is being adjusted. */
 .adjusting { user-select: none; -webkit-user-select: none; } .adjusting .label { cursor: move; touch-action: none; }
 .handle { fill: transparent; cursor: grab; touch-action: none; } .handle:active { cursor: grabbing; } .handle:focus-visible { outline: 2px solid var(--blue); }

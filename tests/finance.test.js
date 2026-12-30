@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { assetBase, assetColour, BASES, hexToHsv, hsvToHex, parseHex, pieBase, pieColour, withColour, withoutColours } from "../src/lib/colours.js";
 import * as f from "../src/lib/finance.js";
-import { labelSpot, layout, placeOf, planTotals, PLAIN_BOX, PLAIN_CHART, withBox } from "../src/lib/sankey.js";
+import { flags, labelSpot, layout, placeOf, planTotals, PLAIN_BOX, PLAIN_CHART, withBox } from "../src/lib/sankey.js";
 import { guides, snap, step } from "../src/lib/snap.js";
 
 const settings = (every = "monthly", day = 1, done = "2026-01-01") => ({
@@ -127,23 +127,31 @@ test("shortfalls and remainders are flagged on the diagram", () => {
   const l = layout(v, 900);
   const by = Object.fromEntries(l.nodes.map((n) => [n.id, n]));
   // Paying out nothing is what savings are for, so c has no remainder.
-  assert.deepEqual(l.nodes.filter((n) => n.type === "rest").map((n) => [n.id, n.value, n.of.id]), [["rest:a", 200, "a"]]);
-  assert.deepEqual(["a", "b", "c", "d"].map((id) => by[id].short), [0, 50, 0, 80]);
-  // A shortfall comes in from the column before, beside what does arrive.
-  assert.deepEqual(l.nodes.filter((n) => n.type === "short").map((n) => [n.id, n.value, n.c]), [["short:b", 50, by.b.c - 1], ["short:d", 80, 0]]);
-  assert.equal(by.b.value, 350);
-  assert.equal(l.total, 1000);
-  assert.equal(by.a.value, 1000);
-  // Everything that leaves a box fits its height exactly.
+  const flag = (kind, amount) => ({ kind, amount });
+  assert.deepEqual(["a", "b", "c", "d", "pay", "rent"].map((id) => by[id].flag), [flag("Remainder", 200), flag("Shortfall", 50), undefined, flag("Shortfall", 80), undefined, undefined]);
+
+  const labels = l.nodes.map((n) => labelSpot(n, l, { size: 14, lines: 2, width: 60 }).box);
+  const marks = flags(l, labels, () => ({ width: 110, height: 22 }));
+  assert.deepEqual(marks.map((m) => m.id).sort(), ["a", "b", "d"]);
+  const mark = Object.fromEntries(marks.map((m) => [m.id, m]));
+  // The gap is on the side that is lacking, below the bands there.
+  assert.ok(mark.a.gap.x > by.a.x && mark.b.gap.x < by.b.x);
   const scale = by.a.h / 1000;
-  const out = l.links.filter((k) => k.from.id === "a");
-  assert.ok(Math.abs(Math.max(...out.map((k) => k.y0 + k.amount * scale)) - (by.a.y + by.a.h)) < 0.01);
+  assert.ok(Math.abs(mark.a.gap.y - Math.max(...l.links.filter((k) => k.from.id === "a").map((k) => k.y0 + k.amount * scale))) < 0.01);
+  // Its label covers no other label, box or flag, and stays on the page.
+  const boxes = [...labels, ...l.nodes.map((n) => ({ x: n.x, y: n.y, width: 14, height: n.h }))];
+  for (const { label: m } of marks) {
+    assert.ok(m.x >= 0 && m.y >= 0 && m.x + m.width <= l.width && m.y + m.height <= l.height);
+    for (const o of [...boxes, ...marks.map((x) => x.label).filter((x) => x !== m)]) {
+      assert.ok(m.x >= o.x + o.width || o.x >= m.x + m.width || m.y >= o.y + o.height || o.y >= m.y + m.height);
+    }
+  }
   assert.deepEqual(planTotals(v).short.map((s) => [s.account.id, s.by]), [["b", 50], ["d", 80]]);
   // Once every pound has somewhere to go, there is nothing to flag.
   v.flows[1].amount = 600;
   v.flows[3].amount = 300;
   v.flows.pop();
-  assert.ok(!layout(v, 900).nodes.some((n) => n.type === "rest" || n.type === "short"));
+  assert.ok(!layout(v, 900).nodes.some((n) => n.flag));
 });
 
 test("non-essential spending by category and month", () => {
@@ -291,8 +299,7 @@ test("moved boxes stay where they were put, and line up", () => {
   assert.equal(snap(rent, start, food.x + 4, 60).x, food.x);
   assert.equal(snap(rent, start, food.x + 40, 60).x, food.x + 40);
   assert.equal(step({ ...rent, x: food.x - 10 }, start, "x", 20), food.x);
-  // Lined up with b and with the remainder of a.
-  assert.equal(guides(rent, start)[0].dots.length, 3);
+  assert.equal(guides(rent, start)[0].dots.length, 2);
 
   // Labels stay on the page, and a box put back to normal is forgotten.
   const label = labelSpot(rent, start, { size: 14, lines: 2, width: 80, dx: 999, dy: -999 });

@@ -204,13 +204,6 @@ pub struct CashflowChart {
     pub boxes: Vec<ChartBox>,
 }
 
-impl ChartBox {
-    fn is_for_account(&self, id: &str) -> bool {
-        let of = |kind| self.id.strip_prefix(kind);
-        of("rest:").or(of("short:")).unwrap_or(&self.id) == id
-    }
-}
-
 impl Default for CashflowChart {
     fn default() -> Self {
         Self {
@@ -226,8 +219,7 @@ impl Default for CashflowChart {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Zeroize, ZeroizeOnDrop, PartialEq)]
 pub struct ChartBox {
-    /// The account or category it stands for. "rest:" and an account's id is
-    /// the box for what stays in that account, and "short:" for what it lacks.
+    /// The account or category it stands for.
     pub id: String,
     /// Across and down, in ten-thousandths of the space it can move in. None
     /// until it is moved.
@@ -578,7 +570,7 @@ impl Vault {
             .retain(|f| f.account_id != id && f.to_account_id.as_deref() != Some(id));
         self.schedule.retain(|s| s.account_id != id);
         self.accounts.retain(|a| a.id != id);
-        self.cashflow_chart.boxes.retain(|b| !b.is_for_account(id));
+        self.cashflow_chart.boxes.retain(|b| b.id != id);
         // The calculators fall back to the figure saved with the link.
         for p in self.pension.iter_mut().flat_map(|p| &mut p.pots) {
             if p.account_id == id {
@@ -799,7 +791,7 @@ impl Vault {
         }
         // Boxes can go from the plan while the chart is being adjusted.
         c.boxes.retain(|b| {
-            self.accounts.iter().any(|a| b.is_for_account(&a.id))
+            self.accounts.iter().any(|a| a.id == b.id)
                 || self.categories.iter().any(|x| x.id == b.id)
         });
         for (i, b) in c.boxes.iter().enumerate() {
@@ -1740,13 +1732,10 @@ mod tests {
         v.save_cashflow_chart(chart(vec![
             placed(&ids[0]),
             placed(&ids[1]),
-            placed(&format!("rest:{}", ids[0])),
-            placed(&format!("short:{}", ids[0])),
             placed("gone"),
-            placed("rest:gone"),
         ]))
         .unwrap();
-        assert_eq!(v.cashflow_chart.boxes.len(), 4);
+        assert_eq!(v.cashflow_chart.boxes.len(), 2);
         let json = serde_json::to_string(&v).unwrap();
         assert_eq!(serde_json::from_str::<Vault>(&json).unwrap(), v);
 
@@ -1765,10 +1754,9 @@ mod tests {
             change(&mut c);
             assert!(v.save_cashflow_chart(c).is_err());
         }
-        assert_eq!(v.cashflow_chart.boxes.len(), 4);
+        assert_eq!(v.cashflow_chart.boxes.len(), 2);
 
         v.delete_account(&ids[0]).unwrap();
-        assert_eq!(v.cashflow_chart.boxes.len(), 1);
         assert_eq!(v.cashflow_chart.boxes[0].id, ids[1]);
     }
 

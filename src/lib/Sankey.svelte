@@ -1,6 +1,6 @@
 <script>
   import { money } from "../api.js";
-  import { labelSpot, layout, placeOf, PLAIN_CHART } from "./sankey.js";
+  import { flags, labelSpot, layout, placeOf, PLAIN_CHART } from "./sankey.js";
   import { guides, snap, step } from "./snap.js";
   import Key from "./Key.svelte";
   import ResetKey from "./ResetKey.svelte";
@@ -43,23 +43,22 @@
     return { name, value, ...labelSpot(n, plan, { size, lines: value ? 2 : 1, width, ...moved }) };
   }
 
-  // Not money that is planned to move, so drawn differently.
-  const striped = (l) => l.kind === "rest" || l.kind === "short";
+  const flagText = (n) => `${n.flag.kind} ${figure(n.flag.amount)}`.trim();
+  const marks = $derived.by(() => {
+    if (!plan.nodes.some((n) => n.flag)) return [];
+    const size = chart.label_size - 1;
+    const labels = plan.nodes.filter((n) => n.box.label !== "hidden").map((n) => label(n).box);
+    return flags(plan, labels, (n) => ({ width: measure(flagText(n), 600, size) + 12, height: size * 1.2 + 6 }))
+      .map((m) => ({ ...m, size, text: flagText(plan.nodes.find((n) => n.id === m.id)) }));
+  });
 
   // The class gives the usual colour, and a colour chosen for the box wins.
   const kindOf = (n) => (n.type !== "account" ? n.type : n.account.tracked ? "transfer" : "untracked");
   function band(l) {
-    if (striped(l)) return { kind: l.kind, colour: (l.kind === "rest" ? l.to : l.from).box.colour };
     if (chart.links === "plain") return { kind: "plain" };
     const n = { from: l.from, to: l.to }[chart.links];
     if (n) return { kind: kindOf(n), colour: n.box.colour };
     return { kind: l.kind, colour: (l.kind === "spending" ? l.to : l.from).box.colour };
-  }
-
-  function describe(n) {
-    if (n.type === "rest") return `Remainder in ${n.of.name}: ${money(n.value, cur)} a month comes in and isn't planned to go out`;
-    if (n.type === "short") return `Shortfall in ${n.of.name}: ${money(n.value, cur)} a month goes out with nothing coming in to cover it`;
-    return `${n.name}: ${money(n.value, cur)} a month${n.short ? `, shortfall ${money(n.short, cur)}` : ""}`;
   }
 
   const lined = $derived.by(() => {
@@ -118,34 +117,24 @@
   }
 </script>
 
-{#snippet stripes(kind, i = "", colour = "")}
-  <pattern id="stripes-{kind}{i}" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-    <line class="stripe-{kind}" style:stroke={colour || null} y2="7" stroke-width="5" />
-  </pattern>
-{/snippet}
-
 <div class="chart" class:adjusting={edit} bind:clientWidth={width}>
   {#if !plan.links.length}
     <p class="empty">Your cashflow diagram will appear here as you add money in and money out.</p>
   {:else if width}
     <svg width={plan.width} height={plan.height} role={edit ? "group" : "img"} aria-label="Monthly cashflow from income, through accounts, to spending"
       onpointerdown={() => edit?.onSelect(null)}>
-      <defs>
-        {#each plan.links as l, i (l.id)}{#if striped(l)}{@render stripes(l.kind, i, band(l).colour)}{/if}{/each}
-      </defs>
-      {#each plan.links as l, i (l.id)}
+      {#each plan.links as l (l.id)}
         {@const b = band(l)}
-        {#if striped(l)}<path class="{l.kind}-base" class:dim={!lit(l)} style:fill={b.colour || null} d={l.path} />{/if}
-        <path class="flow {b.kind}" class:dim={!lit(l)} style:fill={striped(l) ? `url(#stripes-${l.kind}${i})` : b.colour || null} style:stroke={striped(l) ? b.colour || null : null} d={l.path} role="presentation"
+        <path class="flow {b.kind}" class:dim={!lit(l)} style:fill={b.colour || null} d={l.path} role="presentation"
           onpointerenter={() => (hover = l.id)} onpointerleave={() => (hover = null)}>
-          <title>{striped(l) ? describe(l.kind === "rest" ? l.to : l.from) : `${l.from.name} to ${l.to.name}: ${money(l.amount, cur)} a month`}</title>
+          <title>{l.from.name} to {l.to.name}: {money(l.amount, cur)} a month</title>
         </path>
       {/each}
       {#each lined as g}
         <line class="guide" x1={g.x1} x2={g.x2} y1={g.y1} y2={g.y2} />
       {/each}
       {#each plan.nodes as n (n.id)}
-        {@const about = describe(n)}
+        {@const about = `${n.name}: ${money(n.value, cur)} a month${n.flag ? `, ${n.flag.kind.toLowerCase()} ${money(n.flag.amount, cur)}` : ""}`}
         <g role="presentation" onpointerenter={() => (hover = n.id)} onpointerleave={() => !drag && (hover = null)}
           onpointermove={(e) => pull(e, n)} onpointerup={() => drop(n, false)} onpointercancel={() => drop(n, true)}>
           <title>{about}</title>
@@ -162,12 +151,30 @@
             {@const t = label(n)}
             <g class="label" role="presentation" onpointerdown={(e) => grab(e, n, "label")}>
               {#if edit}<rect class="label-area" {...t.box} rx="3" />{/if}
-              <text class="node-name {n.type}" style:font-size="{chart.label_size}px" x={t.x} y={t.y} text-anchor={t.anchor}>{t.name}</text>
+              <text class="node-name" style:font-size="{chart.label_size}px" x={t.x} y={t.y} text-anchor={t.anchor}>{t.name}</text>
               {#if t.value}<text class="node-value" style:font-size="{chart.label_size - 1}px" x={t.x} y={t.y + t.line} text-anchor={t.anchor}>{t.value}</text>{/if}
             </g>
           {/if}
         </g>
       {/each}
+      {#if marks.length}
+        <defs>
+          <pattern id="flag-stripes" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <rect class="flag-tint" width="6" height="6" /><line class="flag-line" y2="6" stroke-width="3" />
+          </pattern>
+        </defs>
+        <g class="flags" aria-hidden="true">
+          {#each marks as m (m.id)}
+            <rect class="flag-outline" {...m.outline} />
+            <rect class="flag-gap" fill="url(#flag-stripes)" {...m.gap} />
+          {/each}
+          {#each marks as m (m.id)}
+            {#if m.line}<line class="flag-line" {...m.line} />{/if}
+            <rect class="flag-label" {...m.label} rx="4" />
+            <text class="flag-text" style:font-size="{m.size}px" x={m.label.x + m.label.width / 2} y={m.label.y + m.label.height / 2} dy="0.35em" text-anchor="middle">{m.text}</text>
+          {/each}
+        </g>
+      {/if}
       {#each lined as g}
         {#each g.dots as [x, y]}<circle class="guide-dot" cx={x} cy={y} r="3" />{/each}
       {/each}
@@ -177,9 +184,8 @@
       <li><Key id="flow-account">Account (⚑ tracked)</Key></li>
       {#if plan.nodes.some((n) => n.account && !n.account.tracked)}<li><Key id="flow-untracked">Account, not tracked</Key></li>{/if}
       <li><Key id="flow-out">Spending</Key></li>
-      {#if plan.nodes.some((n) => n.type === "rest")}<li><Key id="flow-rest" shape="hatched">Remainder</Key></li>{/if}
-      {#if plan.nodes.some((n) => n.short)}<li><Key id="flow-short" shape="hatched">Shortfall</Key></li>{/if}
-      <ResetKey ids={["flow-in", "flow-account", "flow-untracked", "flow-out", "flow-rest", "flow-short"]} />
+      {#if marks.length}<li><Key id="flow-flag" shape="dashed">Shortfall or remainder</Key></li>{/if}
+      <ResetKey ids={["flow-in", "flow-account", "flow-untracked", "flow-out", "flow-flag"]} />
     </ul>
   {/if}
 </div>
