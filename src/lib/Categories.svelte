@@ -1,5 +1,6 @@
 <script>
-  // Settings: rename, add and remove investment or spending categories.
+  // Settings: rename, add and remove investment or spending categories. The
+  // spending ones show only while the Spending tab is on.
   import { tick } from "svelte";
   import { api, attempt, plural } from "../api.js";
   import { assetCategories, categoryOf, isDebt } from "./finance.js";
@@ -28,7 +29,7 @@
         return { ...c, n, used: n ? plural(n, "expense") : "Not used" };
       }),
     },
-  ]);
+  ].filter((l) => l.kind !== "treat" || data.settings.spending_tab));
 
   let adding = $state({ asset: "", treat: "" });
   let removing = $state(null); // id of the category being moved out of
