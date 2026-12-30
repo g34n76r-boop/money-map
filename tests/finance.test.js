@@ -114,6 +114,33 @@ test("sankey layout balances and stays in bounds", () => {
   assert.equal(planTotals(v).short[0].by, 200);
 });
 
+test("shortfalls and remainders are flagged on the diagram", () => {
+  const flow = (id, kind, account_id, amount, category_id = null, to_account_id = null) => ({ id, kind, account_id, amount, category_id, to_account_id });
+  const v = vault({
+    accounts: [account("a"), account("b"), account("c"), account("d")],
+    categories: [{ id: "pay", name: "Pay" }, { id: "rent", name: "Rent" }, { id: "food", name: "Food" }, { id: "trip", name: "Trip" }],
+    flows: [
+      flow("1", "income", "a", 1000, "pay"), flow("2", "spending", "a", 400, "rent"), flow("3", "transfer", "a", 300, null, "b"),
+      flow("4", "spending", "b", 350, "food"), flow("5", "transfer", "a", 100, null, "c"), flow("6", "spending", "d", 80, "trip"),
+    ],
+  });
+  const l = layout(v, 900);
+  const by = Object.fromEntries(l.nodes.map((n) => [n.id, n]));
+  // Paying out nothing is what savings are for, so c has no remainder.
+  assert.deepEqual(l.nodes.filter((n) => n.type === "rest").map((n) => [n.id, n.value, n.of.id]), [["rest:a", 200, "a"]]);
+  assert.deepEqual(["a", "b", "c", "d"].map((id) => by[id].short), [0, 50, 0, 80]);
+  assert.ok(Math.abs(by.b.shortH / by.b.h - 50 / 350) < 1e-9);
+  assert.equal(by.a.value, 1000);
+  // Everything that leaves a box fits its height exactly.
+  const scale = by.a.h / 1000;
+  const out = l.links.filter((k) => k.from.id === "a");
+  assert.ok(Math.abs(Math.max(...out.map((k) => k.y0 + k.amount * scale)) - (by.a.y + by.a.h)) < 0.01);
+  assert.deepEqual(planTotals(v).short.map((s) => [s.account.id, s.by]), [["b", 50], ["d", 80]]);
+  // Once every pound has somewhere to go, there is nothing to flag.
+  v.flows[1].amount = 600;
+  assert.ok(!layout(v, 900).nodes.some((n) => n.type === "rest"));
+});
+
 test("non-essential spending by category and month", () => {
   const cats = Array.from({ length: 10 }, (_, i) => ({ id: `c${i}`, name: `C${i}`, kind: "treat" }));
   const x = (date, category_id, amount) => ({ date, category_id, amount });
@@ -259,7 +286,8 @@ test("moved boxes stay where they were put, and line up", () => {
   assert.equal(snap(rent, start, food.x + 4, 60).x, food.x);
   assert.equal(snap(rent, start, food.x + 40, 60).x, food.x + 40);
   assert.equal(step({ ...rent, x: food.x - 10 }, start, "x", 20), food.x);
-  assert.equal(guides(rent, start)[0].dots.length, 2);
+  // Lined up with b and with the remainder of a.
+  assert.equal(guides(rent, start)[0].dots.length, 3);
 
   // Labels stay on the page, and a box put back to normal is forgotten.
   const label = labelSpot(rent, start, { size: 14, lines: 2, width: 80, dx: 999, dy: -999 });

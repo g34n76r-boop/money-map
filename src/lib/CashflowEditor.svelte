@@ -58,11 +58,12 @@
   </select>
 {/snippet}
 
-{#snippet flows(kind, title, hint, placeholder)}
+{#snippet flows(kind, title, hint, placeholder, tip = "")}
   {@const form = forms[kind]}
   <fieldset disabled={!accounts.length || (kind === "transfer" && accounts.length < 2)}>
     <legend><Symbol name={kind === "transfer" ? "compass" : kind} size={16} /> {title}</legend>
     <p class="muted small">{hint}</p>
+    {#if tip}<p class="note small">{tip}</p>{/if}
     <ul class="items">
       {#each data.flows.filter((f) => f.kind === kind) as f (f.id)}
         <li class:editing={form.id === f.id}>
@@ -115,7 +116,8 @@
       </form>
     </fieldset>
     {@render flows("income", "Money in", "Pay, pensions, benefits, rent you receive.", "Such as Salary")}
-    {@render flows("spending", "Money out", "Rough monthly figures are fine. Group small things together.", "Such as Groceries")}
+    {@render flows("spending", "Money out", "Rough monthly figures are fine. Group small things together.", "Such as Groceries",
+      "If you budget for different outgoings, include that here. For ones that vary, such as groceries or fuel, use your budget or an average month.")}
     {@render flows("transfer", "Between your accounts", "Regular saving and investing.", "")}
   </div>
 
@@ -127,7 +129,7 @@
       <span>{totals.left < 0 ? "Short by" : "Kept"} <strong>{money(Math.abs(totals.left), cur)}</strong></span>
     </p>
     {#each totals.short as s (s.account.id)}
-      <p class="note">{s.account.name} pays out {money(s.by, cur)} a month more than it receives.</p>
+      <p class="note"><strong>Shortfall:</strong> {s.account.name} pays out {money(s.by, cur)} a month more than it receives.</p>
     {/each}
     <Sankey {data} />
   </div>

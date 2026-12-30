@@ -13,6 +13,9 @@ export const PLAIN_CHART = { height: 0, ends: "near", links: "kind", values: "am
 /** A box that hasn't been adjusted. */
 export const PLAIN_BOX = { at: null, colour: "", label: "", dx: 0, dy: 0 };
 
+/** The box for what stays in an account. The same as in model.rs. */
+export const restId = (accountId) => `rest:${accountId}`;
+
 export function layout(data, width, { minHeight = 320, sidePad = 150 } = {}) {
   const chart = data.cashflow_chart ?? PLAIN_CHART;
   const live = new Map(data.accounts.filter((a) => !a.archived).map((a) => [a.id, a]));
@@ -32,6 +35,18 @@ export function layout(data, width, { minHeight = 320, sidePad = 150 } = {}) {
     from.out += f.amount;
     to.in += f.amount;
     links.push({ id: f.id, kind: f.kind, from, to, amount: f.amount });
+  }
+  // What an account doesn't pass on is drawn as a band of its own. One that
+  // only receives is where money is meant to stop, so nothing is left over.
+  for (const n of [...nodes.values()]) {
+    if (n.type !== "account") continue;
+    n.short = Math.max(0, n.out - n.in);
+    const amount = n.out && n.in - n.out;
+    if (amount <= 0) continue;
+    const rest = node(restId(n.id), () => ({ type: "rest", name: "Remainder", of: n.account }));
+    n.out += amount;
+    rest.in = amount;
+    links.push({ id: rest.id, kind: "rest", from: n, to: rest, amount });
   }
   if (!links.length) return { nodes: [], links: [], columns: [], total: 0, height: 0, width, nodeWidth: NODE_W };
 
@@ -75,14 +90,16 @@ export function layout(data, width, { minHeight = 320, sidePad = 150 } = {}) {
   }
   order(cols, pieces);
 
-  // Labels above a box, and beside one, need room.
-  const gap = (a, b) => (b.side === "above" ? 44 : a.passing && b.passing ? 6 : a.passing || b.passing ? 16 : 26);
+  // Labels above a box, and beside one, need room. A shortfall adds a line.
+  const above = (n) => (n.short ? 70 : 44);
+  const gap = (a, b) => (b.side === "above" ? above(b) : a.passing && b.passing ? 6 : a.passing || b.passing ? 16 : 26);
   const gaps = (col) => col.reduce((s, n, i) => s + (i ? gap(col[i - 1], n) : 0), 0);
   const least = Math.max(...cols.map((col) => gaps(col) + 60 + 16 * col.filter((n) => !n.passing).length));
   const height = Math.max(minHeight, least);
-  const top = cols.length > 2 ? 46 : 24;
+  const top = cols.length > 2 ? 2 + Math.max(...all.map(above)) : 24;
   const scale = Math.min(...cols.map((col) => (height - top - 24 - gaps(col)) / col.reduce((s, n) => s + n.value, 0)));
   for (const n of cols.flat()) n.h = Math.max(n.passing ? 0 : 2, n.value * scale);
+  for (const n of all) if (n.short) n.shortH = Math.max(2, n.short * scale);
   for (const p of pieces) p.h = p.amount * scale;
   level(cols, pieces, { top, bottom: height - 24, gap });
 
@@ -161,7 +178,7 @@ export function labelSpot(n, plan, { size, lines, width, dx = n.box.dx, dy = n.b
   const mid = n.y + n.h / 2;
   const anchor = { left: "end", right: "start" }[side] ?? "middle";
   const x = side === "left" ? n.x - 8 : side === "right" ? n.x + NODE_W + 8 : n.x + NODE_W / 2;
-  const y = side === "above" ? n.y - 7 - extra : side === "below" ? n.y + n.h + size + 3 : mid + (lines > 1 ? -size / 7 : size * 0.35);
+  const y = side === "above" ? n.y - 7 - extra : side === "below" ? n.y + n.h + size + 3 : mid + (lines > 1 ? -size / 7 - ((lines - 2) * line) / 2 : size * 0.35);
   const before = { end: width, start: 0, middle: width / 2 }[anchor];
   const tx = within(x + dx, before + 2, plan.width - width + before - 2);
   const ty = within(y + dy, size + 2, plan.height - extra - 6);
@@ -189,7 +206,6 @@ export function planTotals(data) {
     else from.out += f.amount;
     if (f.to_account_id) live.get(f.to_account_id).in += f.amount;
   }
-  // Only accounts with income can be judged: others may be spending savings.
-  const short = [...live.values()].filter((a) => a.in > 0 && a.out > a.in).map((a) => ({ account: a.account, by: a.out - a.in }));
+  const short = [...live.values()].filter((a) => a.out > a.in).map((a) => ({ account: a.account, by: a.out - a.in }));
   return { ...t, left: t.income - t.spending, short };
 }

@@ -3,7 +3,7 @@
   import { onDestroy, untrack } from "svelte";
   import { api, attempt } from "../api.js";
   import Sankey from "./Sankey.svelte";
-  import { PLAIN_BOX, PLAIN_CHART, withBox } from "./sankey.js";
+  import { PLAIN_BOX, PLAIN_CHART, restId, withBox } from "./sankey.js";
   import { theme } from "./theme.svelte.js";
 
   let { view, minHeight, onChange, onError } = $props();
@@ -19,13 +19,14 @@
   const data = $derived({ ...view.data, cashflow_chart: chart });
   const account = $derived(view.data.accounts.find((a) => a.id === selected));
   const category = $derived(view.data.categories.find((c) => c.id === selected));
+  const rest = $derived(view.data.accounts.find((a) => restId(a.id) === selected));
   const box = $derived(chart.boxes.find((b) => b.id === selected) ?? PLAIN_BOX);
   // Colour boxes need a real colour to start from.
   const usual = $derived.by(() => {
     void theme.dark;
     const css = getComputedStyle(document.documentElement);
     const [chosen, base] = account ? (account.tracked ? ["flow-account", "--g-cash"] : ["flow-untracked", "--g-other"])
-      : category?.kind === "income" ? ["flow-in", "--in"] : ["flow-out", "--out"];
+      : rest ? ["flow-rest", "--rest"] : category?.kind === "income" ? ["flow-in", "--in"] : ["flow-out", "--out"];
     return (css.getPropertyValue(`--c-${chosen}`) || css.getPropertyValue(base)).trim();
   });
 
@@ -87,8 +88,8 @@
   </div>
 
   <div class="chart-tools chosen-box">
-    {#if account || category}
-      <strong>{(account ?? category).name}</strong>
+    {#if account || category || rest}
+      <strong>{rest ? `Remainder in ${rest.name}` : (account ?? category).name}</strong>
       <label class="inline">Colour
         <input type="color" value={box.colour || usual} onchange={(e) => setBox(selected, { colour: e.currentTarget.value })} />
       </label>

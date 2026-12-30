@@ -10,7 +10,7 @@ const SLOT_COLOURS = ["cash", "savings", "equities", "funds", "bonds", "metals",
 /** Starting colours of everything whose colour is set in app.css. */
 export const BASES = {
   // Cashflow
-  "flow-in": "--in", "flow-account": "--g-cash", "flow-untracked": "--g-other", "flow-out": "--out",
+  "flow-in": "--in", "flow-account": "--g-cash", "flow-untracked": "--g-other", "flow-out": "--out", "flow-rest": "--rest", "flow-short": "--neg",
   // Schedule
   "month-in": "--in", "month-out": "--out", "month-total": "--ink",
   // Spending each month
