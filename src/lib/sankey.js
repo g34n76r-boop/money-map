@@ -90,13 +90,12 @@ export function layout(data, width, { minHeight = 320, sidePad = 150 } = {}) {
   }
   order(cols, pieces);
 
-  // Labels above a box, and beside one, need room. A shortfall adds a line.
-  const above = (n) => (n.short ? 70 : 44);
-  const gap = (a, b) => (b.side === "above" ? above(b) : a.passing && b.passing ? 6 : a.passing || b.passing ? 16 : 26);
+  // Labels above a box, and beside one, need room. A shortfall's label hangs below its box.
+  const gap = (a, b) => (a.short ? 14 : 0) + (b.side === "above" ? (a.passing ? 44 : 52) : a.passing && b.passing ? 6 : a.passing || b.passing ? 16 : 26);
   const gaps = (col) => col.reduce((s, n, i) => s + (i ? gap(col[i - 1], n) : 0), 0);
   const least = Math.max(...cols.map((col) => gaps(col) + 60 + 16 * col.filter((n) => !n.passing).length));
   const height = Math.max(minHeight, least);
-  const top = cols.length > 2 ? 2 + Math.max(...all.map(above)) : 24;
+  const top = cols.length > 2 ? 46 : 24;
   const scale = Math.min(...cols.map((col) => (height - top - 24 - gaps(col)) / col.reduce((s, n) => s + n.value, 0)));
   for (const n of cols.flat()) n.h = Math.max(n.passing ? 0 : 2, n.value * scale);
   for (const n of all) if (n.short) n.shortH = Math.max(2, n.short * scale);

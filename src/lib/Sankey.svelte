@@ -39,7 +39,7 @@
     const size = chart.label_size;
     const name = `${n.account?.tracked ? "⚑ " : ""}${short(n.name)}`;
     const value = figure(n.value);
-    const gap = n.short ? `Shortfall ${figure(n.short)}`.trim() : "";
+    const gap = n.short && !stub(n) ? shortfall(n) : "";
     const width = Math.max(measure(name, 600, size), measure(value, 400, size - 1), measure(gap, 600, size - 1));
     return { name, value, gap, ...labelSpot(n, plan, { size, lines: 1 + !!value + !!gap, width, ...moved }) };
   }
@@ -55,8 +55,10 @@
   }
 
   // The part of a box that nothing comes in to cover, with a stub reaching out
-  // to the left where the missing money would arrive.
+  // to the left where the missing money would arrive, and its label beyond that.
+  // A name on the left is in the way, so there the shortfall goes under the name.
   const STUB = 30;
+  const shortfall = (n) => `Shortfall ${figure(n.short)}`.trim();
   const stub = (n) => ((n.box.label || n.side) === "left" ? 0 : STUB);
 
   function describe(n) {
@@ -156,7 +158,14 @@
             x={n.x} y={n.y} width={plan.nodeWidth} height={n.h} rx="2" />
           {#if n.short}
             <rect class="short-part" x={n.x} y={n.y + n.h - n.shortH} width={plan.nodeWidth} height={n.shortH} rx="2" />
-            {#if stub(n)}<rect class="short-stub" x={n.x - stub(n)} y={n.y + n.h - n.shortH} width={stub(n)} height={n.shortH} />{/if}
+            {#if stub(n)}
+              {@const size = chart.label_size - 1}
+              {@const top = n.y + n.h - n.shortH}
+              <rect class="short-stub" x={n.x - stub(n)} y={n.y + n.h - n.shortH} width={stub(n)} height={n.shortH} />
+              <!-- Level with the stub, or just below the bands that arrive above it. -->
+              <text class="node-short" style:font-size="{size}px" x={Math.max(n.x - stub(n) - 6, measure(shortfall(n), 600, size) + 2)}
+                y={top + Math.max(size * 0.85, n.shortH / 2 + size * 0.35)} text-anchor="end">{shortfall(n)}</text>
+            {/if}
           {/if}
           {#if edit}
             {@const h = Math.max(16, n.h)}
