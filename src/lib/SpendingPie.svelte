@@ -6,7 +6,8 @@
   import Key from "./Key.svelte";
   import ResetKey from "./ResetKey.svelte";
 
-  let { data, today } = $props();
+  /** example: only to look at, so without the period and colour choices. */
+  let { data, today, example = false } = $props();
 
   let width = $state(0);
   let period = $state("month");
@@ -34,12 +35,12 @@
 </script>
 
 <div class="card-head">
-  <h3>Non-essential spending by category</h3>
-  <div class="segmented small" role="group" aria-label="Period">
+  <h3>{example ? "Example: non-essential" : "Non-essential"} spending by category</h3>
+  {#if !example}<div class="segmented small" role="group" aria-label="Period">
     {#each [["month", "This month"], ["year", "12 months"], ["all", "All"]] as [id, label]}
       <button class:active={period === id} aria-pressed={period === id} onclick={() => ((period = id), (hover = null))}>{label}</button>
     {/each}
-  </div>
+  </div>{/if}
 </div>
 <div class="chart" bind:clientWidth={width}>
   {#if !spent.rows.length}
@@ -57,7 +58,7 @@
     <table class="plain key-table">
       <tbody>
         {#each spent.rows as r (r.id)}
-          <tr><td><Key id="pie-{r.id}" base={pieBase(r)}>{r.name}</Key></td><td class="num">{money(r.amount, cur)}</td><td class="num muted">{percent(r)}</td></tr>
+          <tr><td><Key id="pie-{r.id}" base={pieBase(r)} fixed={example}>{r.name}</Key></td><td class="num">{money(r.amount, cur)}</td><td class="num muted">{percent(r)}</td></tr>
         {/each}
         <tr><td><strong>Total</strong></td><td class="num"><strong>{money(spent.total, cur)}</strong></td><td></td></tr>
       </tbody>

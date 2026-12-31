@@ -6,13 +6,13 @@
   import CheckInPlan from "./CheckInPlan.svelte";
   import ExtraTabs from "./ExtraTabs.svelte";
   import ScheduleEditor from "./ScheduleEditor.svelte";
-  import SpendingOffer from "./SpendingOffer.svelte";
+  import SpendingStep from "./SpendingStep.svelte";
 
   let { view, onChange, onError, onDone } = $props();
 
   let step = $state(1);
   let declined = $state([]);
-  const STEPS = ["Cashflow", "Accounts", "Schedule"];
+  const STEPS = ["Cashflow", "Accounts", "Schedule", "Spending"];
   const ready = $derived(trackedAccounts(view.data).length > 0);
 
   function go(n) {
@@ -38,7 +38,6 @@
     <p class="lead">Start with your accounts, then add what comes in, what goes out and what moves between them in a normal month. You can change any of it later.</p>
     <CashflowEditor {view} {onChange} {onError} />
     <ExtraTabs {view} bind:declined {onChange} {onError} />
-    <SpendingOffer {view} {onChange} {onError} />
     <section class="card">
       <h3>When will you enter data?</h3>
       <CheckInPlan {view} {onChange} {onError} currency />
@@ -49,16 +48,18 @@
     <AccountTypes {view} {onChange} {onError} />
     <ExtraTabs {view} bind:declined {onChange} {onError} />
     <p class="muted">Tick <strong>Schedule</strong> for accounts that pay and bills go through. You'll add the dates next.</p>
-  {:else}
+  {:else if step === 3}
     <h1>Plan the month</h1>
     <p class="lead">Add the dates money arrives in and leaves your main accounts, including subscriptions. You can skip this and come back to it.</p>
     <ScheduleEditor {view} {onChange} {onError} />
+  {:else}
+    <SpendingStep {view} {onChange} {onError} />
   {/if}
 
   <div class="step-nav">
     {#if step > 1}<button onclick={() => go(step - 1)}>Back</button>{/if}
     {#if !ready}<span class="muted">Add at least one tracked account to continue.</span>{/if}
-    {#if step < 3}<button class="primary" disabled={!ready} onclick={() => go(step + 1)}>Next: {STEPS[step]}</button>
+    {#if step < STEPS.length}<button class="primary" disabled={!ready} onclick={() => go(step + 1)}>Next: {STEPS[step]}</button>
     {:else}<button class="primary" disabled={!ready} onclick={finish}>Finish and open the dashboard</button>{/if}
   </div>
 </div>

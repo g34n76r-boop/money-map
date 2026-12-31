@@ -236,7 +236,7 @@ table.types { background: var(--panel); }
 .key { display: inline-block; width: 12px; height: 12px; margin-right: 7px; border-radius: 2px; vertical-align: -1px; }
 /* A key entry you can click to change its colour. The picker hangs below its box. */
 .pick { position: relative; display: inline-block; }
-.pick > button { display: inline-flex; align-items: baseline; gap: 8px; padding: 0; border: 0; background: none; text-align: left; }
+.pick > button, .pick.fixed { display: inline-flex; align-items: baseline; gap: 8px; padding: 0; border: 0; background: none; text-align: left; }
 .pick > button:hover:not(:disabled) { background: none; }
 .pick .key { flex: none; align-self: center; width: 18px; height: 18px; margin: 0; border-radius: 3px; background: var(--slice); }
 .pick > button:is(:hover, [aria-expanded="true"]) .key { outline: 2px solid var(--ink); outline-offset: 1px; }
