@@ -17,7 +17,7 @@ restore by copying it. Nothing is ever sent over the network.
 
 1. **Cashflow.** List accounts, income and spending, and a Sankey diagram builds
    as you type. Choose which accounts to track and how often to enter data
-   (monthly is recommended).
+   (monthly is recommended), and whether you want the Spending tab.
 2. **Accounts.** Give each account a type (cash, savings, equities, metals,
    crypto, ...) and choose what to record: a balance, or money invested and value.
 3. **Schedule.** Add the dates money arrives in and leaves the main accounts,
@@ -27,7 +27,7 @@ restore by copying it. Nothing is ever sent over the network.
 for each account with a row a month. Money invested is given as a total or as the
 amount since the entry before, and adding older entries never counts it twice.
 
-**Once set up**, the app has four tabs, listed down the left:
+**Once set up**, the app has these tabs, listed down the left:
 
 - **Dashboard**: what you own by type over time, as stacked areas or columns,
   plus net worth, the return on each investment, and non-essential spending by
@@ -40,7 +40,10 @@ amount since the entry before, and adding older entries never counts it twice.
 - **Schedule**: one month of payments by day, and what subscriptions cost a year
 - **Spending**: record non-essential purchases one at a time, with a date and a
   category, and set a monthly target. This is separate from the cashflow plan
-  and does not change account balances.
+  and does not change account balances. It is optional: Getting Started asks
+  whether you want it, and Settings can turn it on or off. Off hides the tab, its
+  dashboard charts and its categories, and keeps anything already recorded. Files
+  made before it was optional open with it on
 
 Three more tabs are off to begin with. Getting Started offers them if your
 cashflow mentions a pension, a mortgage or another loan, and Settings can turn

@@ -85,6 +85,10 @@ pub struct Settings {
     /// marked as totals.
     #[serde(default)]
     pub totals_marked: bool,
+    /// Whether to show the Spending tab and its charts. New files ask in
+    /// Getting Started; files from before it was optional keep it on.
+    #[serde(default = "yes")]
+    pub spending_tab: bool,
     /// The calculator tabs, off until the user turns them on.
     #[serde(default)]
     pub pension_tab: bool,
@@ -125,6 +129,7 @@ impl Default for Settings {
             chart_colours: Vec::new(),
             treats_added: false,
             totals_marked: true,
+            spending_tab: false,
             pension_tab: false,
             mortgage_tab: false,
             loans_tab: false,
@@ -1492,6 +1497,31 @@ mod tests {
         assert!(v.update_settings(s).is_err());
     }
 
+    /// Turning the Spending tab off only hides it.
+    #[test]
+    fn spending_tab_keeps_expenses() {
+        let mut v = Vault::new(1);
+        assert!(!v.settings.spending_tab);
+        let mut s = v.settings.clone();
+        s.spending_tab = true;
+        s.spending_target = 20_000;
+        v.update_settings(s.clone()).unwrap();
+        let category_id = v.category("Tech", "treat", "Category").unwrap();
+        v.expenses.push(Expense {
+            id: new_id(),
+            date: "2026-12-30".into(),
+            item: "Headphones".into(),
+            category_id,
+            amount: 5_000,
+        });
+        s.spending_tab = false;
+        v.update_settings(s).unwrap();
+        let json = serde_json::to_string(&v).unwrap();
+        let v: Vault = serde_json::from_str(&json).unwrap();
+        assert!(!v.settings.spending_tab);
+        assert_eq!((v.expenses.len(), v.settings.spending_target), (1, 20_000));
+    }
+
     #[test]
     fn chart_colours_must_be_plain_hex() {
         let mut v = Vault::new(1);
@@ -1803,6 +1833,7 @@ mod tests {
         assert!(v.expenses.is_empty());
         assert_eq!(v.cashflow_chart, CashflowChart::default());
         assert!(!v.settings.pension_tab && !v.settings.mortgage_tab && !v.settings.loans_tab);
+        assert!(v.settings.spending_tab);
         assert!(v.pension.is_none() && v.mortgages.is_empty() && v.loans.is_empty());
         assert!(v.accounts[0].category_id.is_empty());
         assert!(v.accounts[0].note.is_empty());

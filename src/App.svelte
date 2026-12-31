@@ -239,7 +239,7 @@
         {@render place("graphics", "Dashboard", "dashboard")}
         {@render place("cashflow", "Cashflow", "flow")}
         {@render place("schedule", "Schedule", "calendar")}
-        {@render place("spending", "Spending", "bag")}
+        {#if view.data.settings.spending_tab}{@render place("spending", "Spending", "bag")}{/if}
         {#if extras.length}<h2>Calculators</h2>{/if}
         {#each extras as [id, label]}{@render place(id, label, { pension: "pension", mortgage: "property", loans: "loan" }[id])}{/each}
       </nav>

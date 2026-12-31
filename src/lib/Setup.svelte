@@ -6,6 +6,7 @@
   import CheckInPlan from "./CheckInPlan.svelte";
   import ExtraTabs from "./ExtraTabs.svelte";
   import ScheduleEditor from "./ScheduleEditor.svelte";
+  import SpendingOffer from "./SpendingOffer.svelte";
 
   let { view, onChange, onError, onDone } = $props();
 
@@ -37,6 +38,7 @@
     <p class="lead">Start with your accounts, then add what comes in, what goes out and what moves between them in a normal month. You can change any of it later.</p>
     <CashflowEditor {view} {onChange} {onError} />
     <ExtraTabs {view} bind:declined {onChange} {onError} />
+    <SpendingOffer {view} {onChange} {onError} />
     <section class="card">
       <h3>When will you enter data?</h3>
       <CheckInPlan {view} {onChange} {onError} currency />
