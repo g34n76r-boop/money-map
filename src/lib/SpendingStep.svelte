@@ -30,7 +30,7 @@
 </script>
 
 <h1 id="spending-question">Do you want to enable the spending tracker?</h1>
-<p class="lead">This allows you to log individual expenses so you can monitor what you buy and how much you spend beyond your budget.</p>
+<p class="lead">This allows you to log one-off expenses so you can monitor what you buy and how much you spend beyond your budget.</p>
 <div class="two">
   <div class="stack">
     <section class="card">
