@@ -1,6 +1,7 @@
 <script>
   // A table of months for one account, to type in a year of figures at once.
   import { api, money, centsToInput, errText, niceDate, plural, today, tone } from "../api.js";
+  import AccountNote from "./AccountNote.svelte";
   import { entriesFor, isDebt, monthLabel, parseAmount, pastRows, returns, settle } from "./finance.js";
 
   // `sheet` is what has been typed for this account and not saved. The parent
@@ -129,6 +130,7 @@
     <h2>Past months: {account.name}</h2>
     <button type="button" onclick={() => update({ months: months + 12 })}>Show an earlier year</button>
   </div>
+  <AccountNote {account} {onChange} {onError} />
   <p class="muted">
     Type the figures for the end of each month and leave out any you don't know. Press Enter to move down. To delete a month's entry, empty its boxes.
   </p>

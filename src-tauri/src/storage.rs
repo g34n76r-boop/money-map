@@ -85,7 +85,7 @@ pub fn decrypt(bytes: &[u8], passphrase: &SecretString) -> Result<Vault, Storage
     let mut vault: Vault = serde_json::from_slice(&plain).map_err(|_| StorageError::NotAVault)?;
     if vault.format_version > FORMAT_VERSION {
         return Err(StorageError::Other(
-            "This vault was made by a newer version of money map".into(),
+            "This file was made by a newer version of money map".into(),
         ));
     }
     if vault.format_version < FORMAT_VERSION {
