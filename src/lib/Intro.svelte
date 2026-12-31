@@ -72,7 +72,7 @@
       <li><strong>Cashflow.</strong> List your accounts, income and spending, and watch the diagram build.</li>
       <li><strong>Accounts.</strong> Say what each account is, and what to record for it.</li>
       <li><strong>Schedule.</strong> Add the dates that pay, bills and subscriptions move through your main accounts.</li>
-      <li><strong>Spending.</strong> Choose whether to log the individual purchases that matter to you.</li>
+      <li><strong>Spending.</strong> Choose whether to log the one-off purchases that matter to you.</li>
       <li><strong>Check in.</strong> Enter each account's figures when the app says it's time. The dashboard does the rest.</li>
     </ol>
   </section>
