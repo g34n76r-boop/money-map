@@ -13,15 +13,17 @@ restore by copying it. Nothing is ever sent over the network.
 
 ## What it does
 
-**Getting Started** sets the app up in three steps:
+**Getting Started** sets the app up in four steps:
 
 1. **Cashflow.** List accounts, income and spending, and a Sankey diagram builds
    as you type. Choose which accounts to track and how often to enter data
-   (monthly is recommended), and whether you want the Spending tab.
+   (monthly is recommended).
 2. **Accounts.** Give each account a type (cash, savings, equities, metals,
    crypto, ...) and choose what to record: a balance, or money invested and value.
 3. **Schedule.** Add the dates money arrives in and leaves the main accounts,
    including monthly and annual subscriptions.
+4. **Spending.** Choose whether you want the Spending tab, beside an example of
+   the chart it gives.
 
 **To add older figures**, open Data entry and choose Fill in past months: a table
 for each account with a row a month. Money invested is given as a total or as the
