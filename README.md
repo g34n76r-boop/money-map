@@ -34,7 +34,9 @@ amount since the entry before, and adding older entries never counts it twice.
   category (pie) and by month against your target (line)
 - **Cashflow**: the Sankey diagram of your monthly plan. **Adjust chart** lets you
   drag its boxes and labels, which snap into line (hold Alt to move freely, or use
-  the arrow keys), and change colours, labels and height
+  the arrow keys), and change colours, labels and height. An account whose
+  money in and out don't match is marked in amber with its shortfall or remainder,
+  unless it only receives
 - **Schedule**: one month of payments by day, and what subscriptions cost a year
 - **Spending**: record non-essential purchases one at a time, with a date and a
   category, and set a monthly target. This is separate from the cashflow plan

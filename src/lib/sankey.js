@@ -33,6 +33,12 @@ export function layout(data, width, { minHeight = 320, sidePad = 150 } = {}) {
     to.in += f.amount;
     links.push({ id: f.id, kind: f.kind, from, to, amount: f.amount });
   }
+  // Accounts whose money in and out don't match. One that only receives is where
+  // money is meant to stop, so nothing is left over.
+  for (const n of nodes.values()) {
+    if (n.type === "account" && n.out > n.in) n.flag = { kind: "Shortfall", amount: n.out - n.in };
+    if (n.type === "account" && n.out && n.in > n.out) n.flag = { kind: "Remainder", amount: n.in - n.out };
+  }
   if (!links.length) return { nodes: [], links: [], columns: [], total: 0, height: 0, width, nodeWidth: NODE_W };
 
   // Accounts sit one column after whatever feeds them. The backend refuses
@@ -76,20 +82,21 @@ export function layout(data, width, { minHeight = 320, sidePad = 150 } = {}) {
   order(cols, pieces);
 
   // Labels above a box, and beside one, need room.
-  const gap = (a, b) => (b.side === "above" ? 44 : a.passing && b.passing ? 6 : a.passing || b.passing ? 16 : 26);
+  const gap = (a, b) => (b.side === "above" ? (a.passing ? 44 : 52) : a.passing && b.passing ? 6 : a.passing || b.passing ? 16 : 26);
   const gaps = (col) => col.reduce((s, n, i) => s + (i ? gap(col[i - 1], n) : 0), 0);
   const least = Math.max(...cols.map((col) => gaps(col) + 60 + 16 * col.filter((n) => !n.passing).length));
   const height = Math.max(minHeight, least);
   const top = cols.length > 2 ? 46 : 24;
-  const scale = Math.min(...cols.map((col) => (height - top - 24 - gaps(col)) / col.reduce((s, n) => s + n.value, 0)));
+  const foot = all.some((n) => n.flag) ? 32 : 24; // a flag's label can go under the last box
+  const scale = Math.min(...cols.map((col) => (height - top - foot - gaps(col)) / col.reduce((s, n) => s + n.value, 0)));
   for (const n of cols.flat()) n.h = Math.max(n.passing ? 0 : 2, n.value * scale);
   for (const p of pieces) p.h = p.amount * scale;
-  level(cols, pieces, { top, bottom: height - 24, gap });
+  level(cols, pieces, { top, bottom: height - foot, gap });
 
   const columns = cols.map((_, c) => sidePad + (c / (cols.length - 1)) * (width - sidePad * 2 - NODE_W));
   for (const n of cols.flat()) n.x = columns[n.c];
 
-  const area = { left: sidePad, right: width - sidePad, top, bottom: height - 24 };
+  const area = { left: sidePad, right: width - sidePad, top, bottom: height - foot };
   const placed = new Map(chart.boxes.map((b) => [b.id, b]));
   for (const n of all) {
     n.box = placed.get(n.id) ?? PLAIN_BOX;
@@ -118,7 +125,7 @@ export function layout(data, width, { minHeight = 320, sidePad = 150 } = {}) {
     for (const l of links.filter((l) => l.to === n).sort((a, b) => centre(last(a)) - centre(last(b)))) (l.y1 = y), (y += l.amount * scale);
   }
   for (const l of links) l.path = ribbon(l, l.amount * scale);
-  return { nodes: all, links, columns, area, total, least, height, width, nodeWidth: NODE_W };
+  return { nodes: all, links, columns, area, scale, total, least, height, width, nodeWidth: NODE_W };
 }
 
 /** The outline of a band. Drawn as an area, because a thick line bulges over its
@@ -165,13 +172,73 @@ export function labelSpot(n, plan, { size, lines, width, dx = n.box.dx, dy = n.b
   const line = size + 1;
   const extra = (lines - 1) * line;
   const mid = n.y + n.h / 2;
+  const clear = n.flag ? 3 : 0; // of the outline
   const anchor = { left: "end", right: "start" }[side] ?? "middle";
   const x = side === "left" ? n.x - 8 : side === "right" ? n.x + NODE_W + 8 : n.x + NODE_W / 2;
-  const y = side === "above" ? n.y - 7 - extra : side === "below" ? n.y + n.h + size + 3 : mid + (lines > 1 ? -size / 7 : size * 0.35);
+  const y = side === "above" ? n.y - 7 - clear - extra : side === "below" ? n.y + n.h + size + 3 + clear : mid + (lines > 1 ? -size / 7 : size * 0.35);
   const before = { end: width, start: 0, middle: width / 2 }[anchor];
   const tx = within(x + dx, before + 2, plan.width - width + before - 2);
   const ty = within(y + dy, size + 2, plan.height - extra - 6);
   return { x: tx, y: ty, dx: tx - x, dy: ty - y, anchor, line, box: { x: tx - before - 3, y: ty - size, width: width + 6, height: size + extra + 5 } };
+}
+
+const GAP_W = 18;
+const overlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+/** The space each band takes, as a row of small boxes. */
+function bandBoxes(plan) {
+  const STEPS = 16;
+  return plan.links.flatMap((l) => {
+    const stops = [{ x: l.from.x, y: l.y0 }, ...l.via, { x: l.to.x, y: l.y1 }];
+    return stops.slice(1).flatMap((b, i) => {
+      const a = stops[i], x0 = a.x + NODE_W, mid = (x0 + b.x) / 2;
+      const at = (t) => ({ x: x0 * (1 - t) ** 3 + 3 * mid * t * (1 - t) + b.x * t ** 3, y: a.y + (b.y - a.y) * t * t * (3 - 2 * t) });
+      return Array.from({ length: STEPS }, (_, k) => {
+        const p = at(k / STEPS), q = at((k + 1) / STEPS);
+        return { x: Math.min(p.x, q.x), y: Math.min(p.y, q.y), width: Math.abs(q.x - p.x), height: Math.abs(q.y - p.y) + Math.max(1, l.amount * plan.scale) };
+      });
+    });
+  });
+}
+
+/** Marks for accounts whose money in and out don't match, as the Snakey add-in
+ *  draws them: an outline, a box where the money is missing (on the left when
+ *  more goes out, on the right when some stays) and a label clear of `labels`,
+ *  the boxes of the others. `size(n)` is the width and height of a flag's label. */
+export function flags(plan, labels, size) {
+  const taken = [...plan.nodes.map((n) => ({ x: n.x - 5, y: n.y - 5, width: NODE_W + 10, height: n.h + 10 })), ...labels];
+  const flagged = plan.nodes.filter((n) => n.flag).map((n) => {
+    const right = n.flag.kind === "Remainder";
+    const height = Math.max(2, n.flag.amount * plan.scale);
+    // Bands are stacked from the top of a box, so the space is at the bottom.
+    return { n, right, gap: { x: right ? n.x + NODE_W : n.x - GAP_W, y: n.y + n.h - height, width: GAP_W, height } };
+  });
+  taken.push(...flagged.map((f) => f.gap));
+  const bands = bandBoxes(plan);
+  return flagged.map(({ n, right, gap }) => {
+    const { width, height } = size(n);
+    const mid = gap.y + gap.height / 2;
+    const side = right ? gap.x + GAP_W + 4 : gap.x - 4 - width;
+    // Under or over the gap: lined up with either end of it, or centred on the box.
+    const ends = [gap.x, n.x + (NODE_W - width) / 2, gap.x + GAP_W - width];
+    if (!right) ends.reverse();
+    const tries = [{ x: side, y: mid - height / 2 }];
+    for (let k = 1; k <= 6; k++) {
+      const by = (height + 4) * k;
+      tries.push({ x: side, y: mid - height / 2 + by }, { x: side, y: mid - height / 2 - by });
+      for (const x of ends) tries.push({ x, y: gap.y + gap.height + 6 + by - height }, { x, y: gap.y - 2 - by });
+    }
+    const inside = tries.map((t) => ({ x: within(t.x, 2, plan.width - width - 2), y: within(t.y, 2, plan.height - height - 2), width, height }));
+    const free = (list) => (t) => !list.some((b) => overlaps(t, b));
+    const covered = (t) => taken.reduce((s, b) => s + (overlaps(t, b) ? (Math.min(t.x + width, b.x + b.width) - Math.max(t.x, b.x)) * (Math.min(t.y + height, b.y + b.height) - Math.max(t.y, b.y)) : 0), 0);
+    // Clear of the bands as well if there is room close by, and in a crowded
+    // diagram wherever it hides the least.
+    const label = inside.slice(0, 17).find(free([...taken, ...bands])) ?? inside.find(free(taken)) ?? inside.reduce((best, t) => (covered(t) < covered(best) ? t : best));
+    taken.push(label);
+    const from = { x: right ? gap.x + GAP_W : gap.x, y: mid };
+    const line = label === inside[0] ? null : { x1: from.x, y1: from.y, x2: within(from.x, label.x, label.x + width), y2: within(from.y, label.y, label.y + height) };
+    return { id: n.id, outline: { x: n.x - 3, y: n.y - 3, width: NODE_W + 6, height: n.h + 6 }, gap, label, line };
+  });
 }
 
 /** The chart with one box changed. A box with nothing changed isn't kept. */
@@ -195,7 +262,6 @@ export function planTotals(data) {
     else from.out += f.amount;
     if (f.to_account_id) live.get(f.to_account_id).in += f.amount;
   }
-  // Only accounts with income can be judged: others may be spending savings.
-  const short = [...live.values()].filter((a) => a.in > 0 && a.out > a.in).map((a) => ({ account: a.account, by: a.out - a.in }));
+  const short = [...live.values()].filter((a) => a.out > a.in).map((a) => ({ account: a.account, by: a.out - a.in }));
   return { ...t, left: t.income - t.spending, short };
 }

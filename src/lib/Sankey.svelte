@@ -1,6 +1,6 @@
 <script>
   import { money } from "../api.js";
-  import { labelRoom, labelSpot, layout, placeOf, PLAIN_CHART } from "./sankey.js";
+  import { flags, labelRoom, labelSpot, layout, placeOf, PLAIN_CHART } from "./sankey.js";
   import { guides, snap, step } from "./snap.js";
   import Key from "./Key.svelte";
   import ResetKey from "./ResetKey.svelte";
@@ -26,9 +26,9 @@
     least = plan.least ?? 0;
   });
 
-  const share = (n) => `${((n.value / plan.total) * 100).toLocaleString(undefined, { maximumFractionDigits: 1 })}%`;
-  const figure = (n) =>
-    ({ amount: () => money(n.value, cur), percent: () => share(n), both: () => `${money(n.value, cur)} (${share(n)})`, none: () => "" })[chart.values]();
+  const share = (v) => `${((v / plan.total) * 100).toLocaleString(undefined, { maximumFractionDigits: 1 })}%`;
+  const figure = (v) =>
+    ({ amount: () => money(v, cur), percent: () => share(v), both: () => `${money(v, cur)} (${share(v)})`, none: () => "" })[chart.values]();
 
   const pen = document.createElement("canvas").getContext("2d");
   const measure = (text, weight, size) => {
@@ -41,10 +41,19 @@
     // Shorten a name that would cover its box, unless the label was moved there.
     const room = (moved ?? n.box).dx ? Infinity : labelRoom(n, plan);
     while (name.length > 4 && measure(name, 600, size) > room) name = `${name.replace(/…$/, "").slice(0, -1).trimEnd()}…`;
-    const value = figure(n);
+    const value = figure(n.value);
     const width = Math.max(measure(name, 600, size), measure(value, 400, size - 1));
     return { name, value, ...labelSpot(n, plan, { size, lines: value ? 2 : 1, width, ...moved }) };
   }
+
+  const flagText = (n) => `${n.flag.kind} ${figure(n.flag.amount)}`.trim();
+  const marks = $derived.by(() => {
+    if (!plan.nodes.some((n) => n.flag)) return [];
+    const size = chart.label_size - 1;
+    const labels = plan.nodes.filter((n) => n.box.label !== "hidden").map((n) => label(n).box);
+    return flags(plan, labels, (n) => ({ width: measure(flagText(n), 600, size) + 12, height: size * 1.2 + 6 }))
+      .map((m) => ({ ...m, size, text: flagText(plan.nodes.find((n) => n.id === m.id)) }));
+  });
 
   // The class gives the usual colour, and a colour chosen for the box wins.
   const kindOf = (n) => (n.type !== "account" ? n.type : n.account.tracked ? "transfer" : "untracked");
@@ -128,7 +137,7 @@
         <line class="guide" x1={g.x1} x2={g.x2} y1={g.y1} y2={g.y2} />
       {/each}
       {#each plan.nodes as n (n.id)}
-        {@const about = `${n.name}: ${money(n.value, cur)} a month${n.type === "account" && n.in > n.out && n.out > 0 ? `, ${money(n.in - n.out, cur)} stays in` : ""}`}
+        {@const about = `${n.name}: ${money(n.value, cur)} a month${n.flag ? `, ${n.flag.kind.toLowerCase()} ${money(n.flag.amount, cur)}` : ""}`}
         <g role="presentation" onpointerenter={() => (hover = n.id)} onpointerleave={() => !drag && (hover = null)}
           onpointermove={(e) => pull(e, n)} onpointerup={() => drop(n, false)} onpointercancel={() => drop(n, true)}>
           <title>{about}</title>
@@ -151,6 +160,24 @@
           {/if}
         </g>
       {/each}
+      {#if marks.length}
+        <defs>
+          <pattern id="flag-stripes" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <rect class="flag-tint" width="6" height="6" /><line class="flag-line" y2="6" stroke-width="3" />
+          </pattern>
+        </defs>
+        <g class="flags" aria-hidden="true">
+          {#each marks as m (m.id)}
+            <rect class="flag-outline" {...m.outline} />
+            <rect class="flag-gap" fill="url(#flag-stripes)" {...m.gap} />
+          {/each}
+          {#each marks as m (m.id)}
+            {#if m.line}<line class="flag-line" {...m.line} />{/if}
+            <rect class="flag-label" {...m.label} rx="4" />
+            <text class="flag-text" style:font-size="{m.size}px" x={m.label.x + m.label.width / 2} y={m.label.y + m.label.height / 2} dy="0.35em" text-anchor="middle">{m.text}</text>
+          {/each}
+        </g>
+      {/if}
       {#each lined as g}
         {#each g.dots as [x, y]}<circle class="guide-dot" cx={x} cy={y} r="3" />{/each}
       {/each}
@@ -160,7 +187,8 @@
       <li><Key id="flow-account">Account (⚑ tracked)</Key></li>
       {#if plan.nodes.some((n) => n.account && !n.account.tracked)}<li><Key id="flow-untracked">Account, not tracked</Key></li>{/if}
       <li><Key id="flow-out">Spending</Key></li>
-      <ResetKey ids={["flow-in", "flow-account", "flow-untracked", "flow-out"]} />
+      {#if marks.length}<li><Key id="flow-flag" shape="dashed">Shortfall or remainder</Key></li>{/if}
+      <ResetKey ids={["flow-in", "flow-account", "flow-untracked", "flow-out", "flow-flag"]} />
     </ul>
   {/if}
 </div>
