@@ -85,6 +85,10 @@ pub struct Settings {
     /// marked as totals.
     #[serde(default)]
     pub totals_marked: bool,
+    /// Whether to show the Spending tab and its charts. New files ask in
+    /// Getting Started; files from before it was optional keep it on.
+    #[serde(default = "yes")]
+    pub spending_tab: bool,
     /// The calculator tabs, off until the user turns them on.
     #[serde(default)]
     pub pension_tab: bool,
@@ -125,6 +129,7 @@ impl Default for Settings {
             chart_colours: Vec::new(),
             treats_added: false,
             totals_marked: true,
+            spending_tab: false,
             pension_tab: false,
             mortgage_tab: false,
             loans_tab: false,
@@ -155,6 +160,10 @@ pub struct Account {
     /// The investment category chosen for it. Empty to go by its kind.
     #[serde(default)]
     pub category_id: String,
+    /// The user's reminder about this account, such as how they find its
+    /// value. Belongs to the account, not to any one entry.
+    #[serde(default)]
+    pub note: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Zeroize, ZeroizeOnDrop, PartialEq)]
@@ -527,6 +536,7 @@ impl Vault {
     /// round if they have the wrong sign for the new kind.
     pub fn upsert_account(&mut self, mut a: Account) -> Result<(), String> {
         a.name = required_text(&a.name, 80, "Account name")?;
+        a.note = clean_text(&a.note, 500, "Note")?;
         if !RULES.kinds.contains_key(&a.kind) {
             return Err("Unknown account type".into());
         }
@@ -1245,6 +1255,7 @@ mod tests {
             main: true,
             added_on: "2026-01-01".into(),
             category_id: String::new(),
+            note: String::new(),
         }
     }
 
@@ -1385,6 +1396,27 @@ mod tests {
     }
 
     #[test]
+    fn notes_stay_with_the_account() {
+        let (mut v, ids) = vault_with(&["Main"]);
+        let mut a = v.accounts[0].clone();
+        a.note = "  Lowest balance\nbefore payday \n".into();
+        v.upsert_account(a.clone()).unwrap();
+        v.save_entries(vec![entry(&ids[0], "2026-01-31", 100, 0)], &[])
+            .unwrap();
+        assert_eq!(v.accounts[0].note, "Lowest balance\nbefore payday");
+        let json = serde_json::to_string(&v).unwrap();
+        assert_eq!(serde_json::from_str::<Vault>(&json).unwrap(), v);
+
+        a.note = "é".repeat(500);
+        v.upsert_account(a.clone()).unwrap();
+        a.note.push('é');
+        assert!(v.upsert_account(a.clone()).is_err());
+        a.note.clear();
+        v.upsert_account(a).unwrap();
+        assert_eq!(v.accounts[0].note, "");
+    }
+
+    #[test]
     fn reorder_needs_every_account_once() {
         let (mut v, ids) = vault_with(&["A", "B"]);
         let (a, b) = (ids[0].clone(), ids[1].clone());
@@ -1463,6 +1495,31 @@ mod tests {
         s.check_in_every = "weekly".into();
         s.check_in_day = 8;
         assert!(v.update_settings(s).is_err());
+    }
+
+    /// Turning the Spending tab off only hides it.
+    #[test]
+    fn spending_tab_keeps_expenses() {
+        let mut v = Vault::new(1);
+        assert!(!v.settings.spending_tab);
+        let mut s = v.settings.clone();
+        s.spending_tab = true;
+        s.spending_target = 20_000;
+        v.update_settings(s.clone()).unwrap();
+        let category_id = v.category("Tech", "treat", "Category").unwrap();
+        v.expenses.push(Expense {
+            id: new_id(),
+            date: "2026-12-30".into(),
+            item: "Headphones".into(),
+            category_id,
+            amount: 5_000,
+        });
+        s.spending_tab = false;
+        v.update_settings(s).unwrap();
+        let json = serde_json::to_string(&v).unwrap();
+        let v: Vault = serde_json::from_str(&json).unwrap();
+        assert!(!v.settings.spending_tab);
+        assert_eq!((v.expenses.len(), v.settings.spending_target), (1, 20_000));
     }
 
     #[test]
@@ -1776,8 +1833,10 @@ mod tests {
         assert!(v.expenses.is_empty());
         assert_eq!(v.cashflow_chart, CashflowChart::default());
         assert!(!v.settings.pension_tab && !v.settings.mortgage_tab && !v.settings.loans_tab);
+        assert!(v.settings.spending_tab);
         assert!(v.pension.is_none() && v.mortgages.is_empty() && v.loans.is_empty());
         assert!(v.accounts[0].category_id.is_empty());
+        assert!(v.accounts[0].note.is_empty());
         assert_eq!(v.categories.len(), TREATS.len());
     }
 

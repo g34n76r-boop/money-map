@@ -1,6 +1,7 @@
 <script>
   import { api, attempt, plural } from "../api.js";
   import { assetCategories, categoryOf, entriesFor, KINDS, isDebt } from "./finance.js";
+  import AccountNote from "./AccountNote.svelte";
   import Symbol from "./Symbol.svelte";
 
   // `manage` adds archiving and deleting, for the settings page.
@@ -34,7 +35,7 @@
     <thead><tr><th>Account</th><th>Type</th>{#if manage}<th>Category</th>{/if}<th>At each check-in, record</th><th>Main account</th>{#if manage}<th>Tracked</th><th></th>{/if}</tr></thead>
     <tbody>
       {#each shown as a (a.id)}
-        <tr class:archived={a.archived}>
+        <tr class="has-note" class:archived={a.archived}>
           <td><span class="with-symbol"><Symbol name={a.kind} />
             <input aria-label="Account name" value={a.name} maxlength="80" onchange={(e) => save(a, { name: e.currentTarget.value }, e.currentTarget)} /></span></td>
           <td>
@@ -72,6 +73,7 @@
             </td>
           {/if}
         </tr>
+        <tr class="note-row" class:archived={a.archived}><td colspan="7"><AccountNote account={a} {onChange} {onError} /></td></tr>
         {#if turning?.id === a.id}
           <tr><td colspan="7">
             <div class="row-form" role="alert">

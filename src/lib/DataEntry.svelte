@@ -2,6 +2,7 @@
   import { untrack } from "svelte";
   import { api, attempt, money, centsToInput, errText, niceDate, plural, today, tone } from "../api.js";
   import { checkInStatus, entriesFor, isDebt, parseAmount, returns, settle, trackedAccounts, typeLabel, valueAt } from "./finance.js";
+  import AccountNote from "./AccountNote.svelte";
   import PastMonths from "./PastMonths.svelte";
   import Symbol from "./Symbol.svelte";
   import TabPicture from "./TabPicture.svelte";
@@ -180,6 +181,7 @@
     <div class="entry-body">
       <form class="card" onsubmit={save} autocomplete="off">
         <h2 class="with-symbol"><Symbol name={account.kind} size={26} /> {account.name} {#if typeLabel(data, account) !== account.name}<span class="tag">{typeLabel(data, account)}</span>{/if}</h2>
+        {#key account.id}<AccountNote {account} {onChange} {onError} />{/key}
 
         <label>Date
           <input type="date" value={draft.date} max={now} onchange={(e) => e.currentTarget.value && load(e.currentTarget.value)} required />

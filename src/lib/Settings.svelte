@@ -1,9 +1,9 @@
 <script>
   import { api, attempt, when, errText } from "../api.js";
   import AccountTypes from "./AccountTypes.svelte";
-  import CalculatorTabs from "./CalculatorTabs.svelte";
   import Categories from "./Categories.svelte";
   import CheckInPlan from "./CheckInPlan.svelte";
+  import OptionalTabs from "./OptionalTabs.svelte";
   import Strength from "./Strength.svelte";
   import { theme, setTheme } from "./theme.svelte.js";
 
@@ -58,7 +58,7 @@
   <h3>Data entry</h3>
   <CheckInPlan {view} {onChange} {onError} />
 </section>
-<section class="card"><CalculatorTabs {view} {onChange} {onError} /></section>
+<section class="card"><OptionalTabs {view} {onChange} {onError} /></section>
 <section class="card">
   <h3>Appearance</h3>
   <label class="inline">Light or dark mode

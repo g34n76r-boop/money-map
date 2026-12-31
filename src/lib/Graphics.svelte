@@ -47,10 +47,12 @@
 
 <section class="card"><Diversification {data} today={now} /></section>
 
-<div class="two">
-  <section class="card"><SpendingPie {data} today={now} /></section>
-  <section class="card"><SpendingLine {data} today={now} /></section>
-</div>
+{#if data.settings.spending_tab}
+  <div class="two">
+    <section class="card"><SpendingPie {data} today={now} /></section>
+    <section class="card"><SpendingLine {data} today={now} /></section>
+  </div>
+{/if}
 
 {#if rows.length}
   <section class="card scroll">
