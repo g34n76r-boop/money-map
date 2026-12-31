@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { assetBase, assetColour, BASES, hexToHsv, hsvToHex, parseHex, pieBase, pieColour, withColour, withoutColours } from "../src/lib/colours.js";
 import * as f from "../src/lib/finance.js";
-import { labelSpot, layout, placeOf, planTotals, PLAIN_BOX, PLAIN_CHART, withBox } from "../src/lib/sankey.js";
+import { labelRoom, labelSpot, layout, placeOf, planTotals, PLAIN_BOX, PLAIN_CHART, withBox } from "../src/lib/sankey.js";
 import { guides, snap, step } from "../src/lib/snap.js";
 
 const settings = (every = "monthly", day = 1, done = "2026-01-01") => ({
@@ -93,6 +93,18 @@ test("month plan and subscriptions", () => {
   assert.deepEqual(f.monthPlan(items, 2026, 2, 100).map((e) => [e.item.name, e.day, e.balance]), [["Music", 3, 90], ["Pay", 25, 2090], ["Rent", 28, 1290]]);
   assert.equal(f.monthPlan(items, 2026, 4).length, 4);
   assert.deepEqual(f.subscriptionCost(items), { monthly: 10, annual: 60, perYear: 180 });
+});
+
+test("a label that fits its room stays clear of its box", () => {
+  const plan = { width: 600, height: 300 };
+  const box = (side, x) => ({ x, y: 100, h: 20, side, box: PLAIN_BOX });
+  const spot = (n, width) => labelSpot(n, plan, { size: 14, lines: 2, width });
+  const right = box("right", 440), left = box("left", 160);
+  assert.equal(spot(right, labelRoom(right, plan)).dx, 0);
+  assert.equal(spot(left, labelRoom(left, plan)).dx, 0);
+  assert.ok(spot(right, labelRoom(right, plan) + 5).dx < 0);
+  assert.ok(spot(left, labelRoom(left, plan) + 5).dx > 0);
+  assert.equal(labelRoom(box("above", 300), plan), Infinity);
 });
 
 test("sankey layout balances and stays in bounds", () => {
