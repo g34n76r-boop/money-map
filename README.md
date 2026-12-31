@@ -67,6 +67,10 @@ the total so far), anything withdrawn, and the value now:
     return = value now + withdrawn - invested
     %      = return / invested
 
+Each account can have a **note**, such as how you work out its figure ("lowest
+balance at the end of the month, before getting paid"). It stays with the account
+and shows each time you enter data. Add one there, in Getting Started or in Settings.
+
 Also:
 
 - Auto-save a few seconds after each change, `Ctrl+S` to save now, `Ctrl+L` to lock

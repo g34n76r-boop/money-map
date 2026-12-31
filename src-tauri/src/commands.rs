@@ -58,7 +58,7 @@ fn file_name(p: &Path) -> String {
 fn with_session<T>(state: &AppState, f: impl FnOnce(&mut Session) -> Res<T>) -> Res<T> {
     state.active();
     let mut guard = state.session.lock().unwrap();
-    let s = guard.as_mut().ok_or("The vault is locked")?;
+    let s = guard.as_mut().ok_or("The file is locked")?;
     f(s)
 }
 
@@ -188,7 +188,7 @@ pub fn pick_new_vault(app: tauri::AppHandle, state: State<'_, AppState>) -> Res<
     let Some(fp) = app
         .dialog()
         .file()
-        .set_title("Create a new vault")
+        .set_title("Create your money map file")
         .set_file_name("money-map.age")
         .add_filter("money map file", &["age"])
         .blocking_save_file()
@@ -228,14 +228,14 @@ pub fn create_vault(
         return Err("Choose a stronger passphrase".into());
     }
     if state.session.lock().unwrap().is_some() {
-        return Err("A vault is already unlocked. Lock it first.".into());
+        return Err("A file is already unlocked. Lock it first.".into());
     }
     let path = state
         .selected
         .lock()
         .unwrap()
         .clone()
-        .ok_or("Choose where to save the vault")?;
+        .ok_or("Choose where to save the file")?;
     if path.exists() {
         return Err("That file already exists".into());
     }
@@ -270,14 +270,14 @@ pub fn unlock_vault(
 ) -> Res<serde_json::Value> {
     let pass = secret(passphrase);
     if state.session.lock().unwrap().is_some() {
-        return Err("A vault is already unlocked. Lock it first.".into());
+        return Err("A file is already unlocked. Lock it first.".into());
     }
     let path = state
         .selected
         .lock()
         .unwrap()
         .clone()
-        .ok_or("Choose a vault file first")?;
+        .ok_or("Choose a file first")?;
     let mark = mark_open(&state, &path)?;
     let vault = storage::read_vault(&path, &pass).map_err(|e| e.to_string())?;
     let restoring = vault.backup || storage::named_as_backup(&path);
@@ -348,7 +348,7 @@ pub fn save_vault(state: State<'_, AppState>) -> Res<Saved> {
         None => None,
     };
     let mut guard = state.session.lock().unwrap();
-    let s = guard.as_mut().ok_or("The vault is locked")?;
+    let s = guard.as_mut().ok_or("The file is locked")?;
     if let Some((snapshot, cipher)) = &sealed {
         s.write(snapshot, cipher)?;
     }
@@ -372,6 +372,8 @@ pub struct AccountInput {
     added_on: String,
     #[serde(default)]
     category_id: String,
+    #[serde(default)]
+    note: String,
 }
 
 #[tauri::command(async)]
@@ -388,6 +390,7 @@ pub fn upsert_account(state: State<'_, AppState>, account: AccountInput) -> Res<
             main: account.main,
             added_on: account.added_on,
             category_id: account.category_id,
+            note: account.note,
         })
     })
 }

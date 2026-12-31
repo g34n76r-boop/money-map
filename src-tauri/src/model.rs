@@ -155,6 +155,10 @@ pub struct Account {
     /// The investment category chosen for it. Empty to go by its kind.
     #[serde(default)]
     pub category_id: String,
+    /// The user's reminder about this account, such as how they find its
+    /// value. Belongs to the account, not to any one entry.
+    #[serde(default)]
+    pub note: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Zeroize, ZeroizeOnDrop, PartialEq)]
@@ -527,6 +531,7 @@ impl Vault {
     /// round if they have the wrong sign for the new kind.
     pub fn upsert_account(&mut self, mut a: Account) -> Result<(), String> {
         a.name = required_text(&a.name, 80, "Account name")?;
+        a.note = clean_text(&a.note, 500, "Note")?;
         if !RULES.kinds.contains_key(&a.kind) {
             return Err("Unknown account type".into());
         }
@@ -1245,6 +1250,7 @@ mod tests {
             main: true,
             added_on: "2026-01-01".into(),
             category_id: String::new(),
+            note: String::new(),
         }
     }
 
@@ -1382,6 +1388,27 @@ mod tests {
         v.accounts[0].track_returns = false;
         put(&mut v, entry(&ids[0], "2026-03-01", 1, 9)).unwrap();
         assert_eq!(v.entries[2].paid_in, 0);
+    }
+
+    #[test]
+    fn notes_stay_with_the_account() {
+        let (mut v, ids) = vault_with(&["Main"]);
+        let mut a = v.accounts[0].clone();
+        a.note = "  Lowest balance\nbefore payday \n".into();
+        v.upsert_account(a.clone()).unwrap();
+        v.save_entries(vec![entry(&ids[0], "2026-01-31", 100, 0)], &[])
+            .unwrap();
+        assert_eq!(v.accounts[0].note, "Lowest balance\nbefore payday");
+        let json = serde_json::to_string(&v).unwrap();
+        assert_eq!(serde_json::from_str::<Vault>(&json).unwrap(), v);
+
+        a.note = "é".repeat(500);
+        v.upsert_account(a.clone()).unwrap();
+        a.note.push('é');
+        assert!(v.upsert_account(a.clone()).is_err());
+        a.note.clear();
+        v.upsert_account(a).unwrap();
+        assert_eq!(v.accounts[0].note, "");
     }
 
     #[test]
@@ -1778,6 +1805,7 @@ mod tests {
         assert!(!v.settings.pension_tab && !v.settings.mortgage_tab && !v.settings.loans_tab);
         assert!(v.pension.is_none() && v.mortgages.is_empty() && v.loans.is_empty());
         assert!(v.accounts[0].category_id.is_empty());
+        assert!(v.accounts[0].note.is_empty());
         assert_eq!(v.categories.len(), TREATS.len());
     }
 

@@ -159,6 +159,12 @@ export function placeOf(n, area, x, y) {
   return [part(x, area.left, area.right - NODE_W), part(y, area.top, area.bottom - n.h)];
 }
 
+/** How wide a label beside its box can be before it has to slide over the box. */
+export function labelRoom(n, plan) {
+  const side = n.box.label || n.side;
+  return side === "left" ? n.x - 10 : side === "right" ? plan.width - n.x - NODE_W - 10 : Infinity;
+}
+
 /** Where a label goes: the baseline of its first line, and the box round it.
  *  It is kept inside the diagram; dx and dy are the move that is left. */
 export function labelSpot(n, plan, { size, lines, width, dx = n.box.dx, dy = n.box.dy }) {
