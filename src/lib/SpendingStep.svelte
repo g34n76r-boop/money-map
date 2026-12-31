@@ -18,8 +18,8 @@
   });
 </script>
 
-<h1 id="spending-question">Enable spending tab?</h1>
-<p class="lead">Allows tracking of individual expenses so you can monitor what you buy and how much you spend beyond your budget.</p>
+<h1 id="spending-question">Do you want to enable the spending tracker?</h1>
+<p class="lead">This allows you to log individual expenses so you can monitor what you buy and how much you spend beyond your budget.</p>
 <div class="two">
   <section class="card">
     <p>Money map doesn't expect you to log every purchase (that would be tedious!), just the ones that are significant to you.</p>
