@@ -110,27 +110,39 @@ const river = [
   { on: [pine(30, 168, 76), pine(196, 178, 70)], a: .85, b: .4, y1: 168, y2: 250 },
 ];
 
-// Moves a path drawn around 0,0 to x, y and turns it. For M, L, C and z only.
+// Moves a path drawn around 0,0 to x, y and turns it. For M, L, C, Q and z only.
 const place = (path, x, y, degrees) => path.replace(/(-?[\d.]+)[ ,](-?[\d.]+)/g, (_, px, py) => point(x, y, Math.hypot(px, py), Math.atan2(py, px) * 180 / Math.PI + degrees));
 
-const paper = (path) => place(path, 82, 122, -8), pen = (path) => place(path, 116, 143, 36);
-const SHEET = paper("M-52 -70L30 -70L52 -48L52 70L-52 70z");
-const compass = (path) => place(path, 62, 190, 38);
-const writing = [
-  hills,
-  { on: [SHEET], a: .5, b: .25, y1: 50, y2: 200 },
-  { on: [paper("M30 -70L52 -48L30 -48z")], over: true, ...flat(.5) },
-  { on: [{ l: paper("M-38 -48L14 -48M-38 -30L38 -30M-38 -12L38 -12M-38 6L24 6"), w: 3 }, { l: paper("M-16 27C-15 25 -14 23 -13 24C-12 30 -8 30 -5 24C-2 17 2 17 3 24C4 30 8 30 11 25C15 19 20 22 31 25"), w: 2.4 }], over: true, ...flat(.5) },
-  { on: [pen("M-8 -27L8 -27L9 -78L-9 -78z")], ...flat(.7) },
-  { on: [pen("M-9 -82L9 -82L8 -128C7 -134 -7 -134 -8 -128z")], ...flat(.85) },
-  { on: [pen("M0 -27L8 -27L9 -78L0 -78zM0 -82L9 -82L8 -128C7 -132 4 -132.5 0 -132.5z")], over: true, ...flat(.25) },
-  { on: [pen("M0 0C-3 -8 -7 -12 -6 -24L6 -24C7 -12 3 -8 0 0z"), { l: pen("M12 -80L12 -112"), w: 3 }], cut: [{ l: pen("M0 -3L0 -13"), w: 1.2 }, pen("M-2 -14L0 -16.5L2 -14L0 -11.5z")], ...flat(1) },
-  { on: ["M-10 206C40 190 150 192 216 206V264H-10z"], a: .42, y1: 190 },
-  { on: [dot(62, 190, 32)], ...flat(.3) },
-  { on: [dot(62, 190, 38), dot(62, 145, 7)], cut: [dot(62, 190, 31), dot(62, 145, 3.5)], ...flat(.85) },
-  { on: [{ l: "M62 163V168M62 212V217M35 190H40M84 190H89", w: 2.4 }], over: true, ...flat(.6) },
-  { on: [compass("M0 -24L7 0L-7 0z")], ...flat(1) },
-  { on: [compass("M0 24L7 0L-7 0z")], ...flat(.6) },
+const rounded = (x0, y0, x1, y1, r) => `M${x0 + r} ${y0}L${x1 - r} ${y0}Q${x1} ${y0} ${x1} ${y0 + r}L${x1} ${y1 - r}Q${x1} ${y1} ${x1 - r} ${y1}L${x0 + r} ${y1}Q${x0} ${y1} ${x0} ${y1 - r}L${x0} ${y0 + r}Q${x0} ${y0} ${x0 + r} ${y0}z`;
+
+// A notebook, pen and compass on a table, from straight above. The table fades in at the
+// top and out at the bottom, so it is in two halves.
+const TOP = "M-10 0H216V130H-10z", BOTTOM = "M-10 130H216V264H-10z";
+const boards = [{ l: "M-10 62H216M-10 112H216M-10 162H216M-10 212H216M58 62V112M150 112V162M40 162V212M168 212V264M120 14V62", w: 1.6 }];
+const book = (path) => place(path, 103, 104, -7), pen = (path, x = 150, y = 126) => place(path, x, y, 38), needle = (path) => place(path, 58, 196, 38);
+const lines = [[-68, -36, -22], [-68, -22, -26], [-68, -8, -20], [-68, 6, -34], [-68, 20, -22], [-68, 34, -44], [16, -36, 66], [16, -22, 58], [16, -8, 42]];
+const shadow = (path) => ({ on: [path], over: true, ...flat(.22) });
+const notebook = [
+  { on: [TOP], a: 0, b: .3, y1: 14, y2: 110 },
+  { on: [BOTTOM], a: .3, y1: 160 },
+  { on: boards, over: true, clip: TOP, a: 0, b: .32, y1: 14, y2: 90 },
+  { on: boards, over: true, clip: BOTTOM, a: .32, y1: 150, y2: 258 },
+  shadow(place(rounded(-82, -56, 82, 56, 5), 107, 110, -7)),
+  { on: [book(rounded(-84, -58, 84, 58, 6))], ...flat(.8) },
+  { on: [book("M-79 -54L79 -54L79 54L-79 54z")], ...flat(.42) },
+  { on: [book("M-14 -54L6 -54L6 54L-14 54z")], over: true, ...flat(.2) },
+  { on: [{ l: book(lines.map(([x0, y, x1]) => `M${x0} ${y}L${x1} ${y}`).join("")), w: 2.6 }], over: true, ...flat(.45) },
+  shadow(pen("M0 61C-3 53 -6 49 -5 40L-7 36L-8 -13L-8 -57C-7 -63 7 -63 8 -57L8 -13L7 36L5 40C6 49 3 53 0 61z", 153, 130)),
+  { on: [pen("M-7 36L7 36L8 -11L-8 -11z")], ...flat(.72) },
+  { on: [pen("M-8 -15L8 -15L8 -57C7 -63 -7 -63 -8 -57z")], ...flat(.88) },
+  { on: [pen("M0 36L7 36L8 -11L0 -11zM0 -15L8 -15L8 -57C7 -61 4 -61.5 0 -61.5z")], over: true, ...flat(.25) },
+  { on: [pen("M0 61C-3 53 -6 49 -5 40L5 40C6 49 3 53 0 61z"), { l: pen("M0 -53L0 -25"), w: 2.5 }], cut: [{ l: pen("M0 58L0 49"), w: 1 }, pen("M-1.8 48L0 45.5L1.8 48L0 50.5z")], ...flat(1) },
+  shadow(dot(61, 200, 34)),
+  { on: [dot(58, 196, 34)], ...flat(.22) },
+  { on: [dot(58, 196, 34)], cut: [dot(58, 196, 27)], ...flat(.9) },
+  { on: [{ l: "M58 173V176M58 216V219M35 196H38M78 196H81", w: 2.4 }], over: true, ...flat(.7) },
+  { on: [needle("M0 -21L6.5 0L-6.5 0z")], ...flat(1) },
+  { on: [needle("M0 21L6.5 0L-6.5 0z")], ...flat(.6) },
 ];
 
-export const SCENES = { graphics: mountain, cashflow: river, schedule: sun, spending: bags, pension: lighthouse, mortgage: cabin, loans: ropeBridge, settings: cogs, entry: writing };
+export const SCENES = { graphics: mountain, cashflow: river, schedule: sun, spending: bags, pension: lighthouse, mortgage: cabin, loans: ropeBridge, settings: cogs, entry: notebook };
